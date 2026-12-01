@@ -10,7 +10,7 @@ import {inquiryLanguage} from '../F6/language.js';
 import {describeField, interfaceCopy, localTerm} from './locale.js';
 import {recommend} from '../F8/experts.js';
 import {buyerDomain, checkBusinessDomain, compareBuyerDomains, domainSignal, unreachableSignal} from '../F13/domain.js';
-import {readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
+import {feedbackReasons, readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
 import inquirySamples from '../F12/multilingual-inquiries.json';
 
 function TradeGlobe() {
@@ -100,6 +100,7 @@ export default function App() {
   const [message, setMessage] = useState('');
   const [validation, setValidation] = useState('');
   const [receipts, setReceipts] = useState({});
+  const [feedbackDraft, setFeedbackDraft] = useState(null);
   const [query, setQuery] = useState('');
   const [sampleScope, setSampleScope] = useState('quick');
   const [filter, setFilter] = useState('全部');
@@ -249,6 +250,7 @@ export default function App() {
     setDraftBuffer(null);
     setDraftError(null);
     setReceipts({});
+    setFeedbackDraft(null);
     setValidation('');
     setMessage('');
     if (matchMedia('(max-width: 767px)').matches) {
@@ -273,17 +275,24 @@ export default function App() {
     }
   }
 
-  function feedback(ruleId) {
+  function submitFeedback(event, hit) {
+    event.preventDefault();
+    const {reason} = feedbackDraft;
     try {
-      const receipt = receipts[ruleId];
-      if (receipt) {
-        undoFeedback(receipt);
-        setReceipts({...receipts, [ruleId]:null});
-        setMessage('undone');
-      } else {
-        setReceipts({...receipts, [ruleId]:recordFeedback(ruleId,analysis.id)});
-        setMessage('reported');
-      }
+      const id = recordFeedback(hit.id,analysis.id,{reason,ruleVersion:hit.version});
+      setReceipts(previous=>({...previous,[hit.id]:{id,reason}}));
+      setFeedbackDraft(null);
+      setMessage('reported');
+    } catch {
+      setFeedbackDraft(previous=>({...previous,error:true}));
+    }
+  }
+
+  function removeFeedback(ruleId) {
+    try {
+      undoFeedback(receipts[ruleId].id);
+      setReceipts(previous=>({...previous,[ruleId]:null}));
+      setMessage('undone');
     } catch {
       setMessage('reportError');
     }
@@ -449,7 +458,30 @@ export default function App() {
                       <EvidenceCard key={entry.url} entry={entry} t={t} localized={localized} />
                     )}
                   </details>}
-                  <button className={button+' mt-2'} onClick={()=>feedback(hit.id)}>{receipts[hit.id] ? t.undo : t.report}</button>
+                  {receipts[hit.id] ? <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <p className="text-xs text-neutral-600">{t[receipts[hit.id].reason]}</p>
+                    <button className={button} onClick={()=>removeFeedback(hit.id)}>{t.undo}</button>
+                  </div> : <>
+                    <button className={button+' mt-2'} aria-expanded={feedbackDraft?.ruleId===hit.id}
+                      aria-controls={feedbackDraft?.ruleId===hit.id ? 'feedback-'+hit.id : undefined}
+                      onClick={()=>setFeedbackDraft(previous=>previous?.ruleId===hit.id ? null : {ruleId:hit.id,reason:''})}>{t.report}</button>
+                    {feedbackDraft?.ruleId===hit.id && <form id={'feedback-'+hit.id} className="mt-2 rounded-md border border-neutral-200 bg-neutral-50 p-2"
+                      onSubmit={event=>submitFeedback(event,hit)}>
+                      <label className="grid gap-1 text-sm">
+                        {t.feedbackReason}
+                        <select className="desk-input" required value={feedbackDraft.reason}
+                          onChange={event=>setFeedbackDraft({ruleId:hit.id,reason:event.target.value})}>
+                          <option value="">{t.chooseFeedbackReason}</option>
+                          {feedbackReasons.map(reason=><option key={reason} value={reason}>{t[reason]}</option>)}
+                        </select>
+                      </label>
+                      {feedbackDraft.error && <p role="alert" className="mt-2 text-sm text-red-700">{t.reportError}</p>}
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button className={button+' desk-primary'} type="submit" disabled={!feedbackDraft.reason}>{t.submitFeedback}</button>
+                        <button className={button} type="button" onClick={()=>setFeedbackDraft(null)}>{t.cancelFeedback}</button>
+                      </div>
+                    </form>}
+                  </>}
                 </div>)}
                 {experts.map(expert=><div key={expert.url} className="mt-3 rounded-lg border border-neutral-200 p-3 text-sm">
                   <p className="font-medium">{expert.name}</p>

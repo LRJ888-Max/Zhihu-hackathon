@@ -8,7 +8,7 @@ import {recommend} from '../F8/experts.js';
 import {rules} from '../F3/rules.js';
 import answers from '../F4/answers.json' with {type:'json'};
 import {compareBuyerDomains,domainSignal} from '../F13/domain.js';
-import {recordFeedback} from '../F14/feedback.js';
+import {readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
 import {extractModelDetails,selectModelDrafts} from '../F2/model-client.js';
 import styles from '../F6/style.json' with {type:'json'};
 import test from 'node:test';
@@ -69,6 +69,15 @@ test('误报记录包含体检与规则编号，不含询盘',()=>{
   assert.equal(item.reviewId,'review-test');
   assert.deepEqual(Object.keys(item).sort(),['id','reviewId','ruleId','time']);
   assert.ok(!Number.isNaN(Date.parse(item.time)));
+  const id = recordFeedback('PAY-01','review-test',{reason:'wrong_context',ruleVersion:'0.1.0'});
+  const [old,current] = readFeedback();
+  assert.deepEqual(old,item);
+  assert.equal(current.reason,'wrong_context');
+  assert.equal(current.ruleVersion,'0.1.0');
+  assert.deepEqual(Object.keys(current).sort(),['id','reason','reviewId','ruleId','ruleVersion','time']);
+  assert.throws(()=>recordFeedback('PAY-01','review-test',{reason:'free-form note'}),/原因无效/);
+  undoFeedback(id);
+  assert.deepEqual(readFeedback(),[item]);
 });
 
 

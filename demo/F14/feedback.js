@@ -1,4 +1,5 @@
 const key = 'kanshan-feedback';
+export const feedbackReasons = Object.freeze(['normal_term','wrong_context','insufficient_context','condition_mismatch']);
 
 export function readFeedback() {
   const entries = JSON.parse(localStorage.getItem(key) ?? '[]');
@@ -6,10 +7,12 @@ export function readFeedback() {
   return entries;
 }
 
-export function recordFeedback(ruleId, reviewId) {
+export function recordFeedback(ruleId, reviewId, {reason, ruleVersion} = {}) {
+  if (reason !== undefined && !feedbackReasons.includes(reason)) throw new Error('误报原因无效');
   const id = crypto.randomUUID();
   const entries = readFeedback();
-  entries.push({id, ruleId, ...(reviewId ? {reviewId} : {}), time:new Date().toISOString()});
+  entries.push({id, ruleId, ...(reviewId ? {reviewId} : {}), ...(reason ? {reason} : {}),
+    ...(ruleVersion ? {ruleVersion} : {}), time:new Date().toISOString()});
   localStorage.setItem(key, JSON.stringify(entries));
   return id;
 }
