@@ -1,0 +1,1 @@
+{"type":"module","scripts":{"test":"node F1/gate.js && node F12/scenarios.js && node F2/gate.js && node F12/multilingual-gate.js","test:model":"node F12/model-gate.js"}}

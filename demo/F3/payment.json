@@ -1,0 +1,229 @@
+[
+  {
+    "id": "PAY-01",
+    "dimension": "付款方式",
+    "field": "付款方式",
+    "level": "red",
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "minimumDays": 60,
+    "evidenceIds": [
+      "PAY-E01"
+    ],
+    "reason": "首次合作且回款安排在发货或到货之后，卖方需要先核实买方信用及回款安排。60 天是本地候选阈值，待业务复核。",
+    "action": "核对买家信用与账期起算凭据，确认可接受的付款条件后再承诺。",
+    "questions": {
+      "zh": "请确认账期从哪一天起算、以什么凭据为准，以及首单是否可以接受定金？",
+      "en": "Could you confirm when the payment period starts, what document establishes that date, and whether a deposit is possible for the first order?",
+      "es": "¿Puede confirmar cuándo empieza el plazo de pago, qué documento fija la fecha y si acepta un anticipo para el primer pedido?",
+      "fr": "Pouvez-vous confirmer le début du délai de paiement, le document de référence et la possibilité de verser un acompte pour la première commande ?",
+      "pt": "Pode confirmar quando começa o prazo de pagamento, qual documento fixa essa data e se aceita um adiantamento para o primeiro pedido?"
+    },
+    "reasonEn": "For a first order paid after shipment or delivery, verify buyer credit and the timing of payment. The 60-day demo threshold is pending business review.",
+    "actionEn": "Check buyer credit and the document that starts the payment period before agreeing to the terms.",
+    "signalDescription": "明确首单，账期至少 60 天，且从发货或到货后开始计算",
+    "weight": 2
+  },
+  {
+    "id": "PAY-02",
+    "dimension": "付款方式",
+    "field": "付款方式",
+    "reason": "对方要求仅凭付款通知或截图发货，需要和银行确认实际到账。",
+    "reasonEn": "The buyer proposes shipping based solely on payment evidence that may not establish receipt of funds.",
+    "action": "从收款银行独立核对资金状态，确认后再安排发货。",
+    "actionEn": "Verify receipt independently with the receiving bank before arranging shipment.",
+    "questions": {
+      "zh": "请确认是否可以在我方银行核实实际到账后再安排发货？",
+      "en": "Can we arrange shipment after our bank confirms receipt of the funds?",
+      "es": "¿Podemos enviar el pedido después de que nuestro banco confirme la recepción del pago?",
+      "fr": "Pouvons-nous organiser la livraison après confirmation de la réception du paiement par notre banque ?",
+      "pt": "Podemos enviar o pedido após nosso banco confirmar o recebimento do pagamento?"
+    },
+    "level": "yellow",
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "FOB-E01"
+    ],
+    "signalDescription": "FOB 下要求仅凭付款通知或截图发货",
+    "weight": 1,
+    "context": [
+      "\\bFOB\\b"
+    ],
+    "pattern": "\\b(?:ship|release (?:the )?goods)\\b[^;.!?\\n]{0,24}\\b(?:solely|only) (?:on|against|based on) (?:the |our )?(?:payment screenshot|bank (?:payment|transfer) advice)\\b|(?:仅凭|只凭)(?:付款截图|汇款底单|银行付款通知)(?:即可|就)?(?:发货|放货)"
+  },
+  {
+    "id": "PAY-03",
+    "dimension": "付款方式",
+    "field": "付款方式",
+    "reason": "远期付款交单需要先核实到期日和单据放行条件。",
+    "reasonEn": "Deferred D/P calls for checking the due date and the terms for releasing documents.",
+    "action": "让托收行核对付款时点和付款前的单据控制条件。",
+    "actionEn": "Ask the collecting bank to review the timing of payment and how the shipping documents are held.",
+    "questions": {
+      "zh": "请确认付款到期日，以及托收行是否只在收到款项后交单？",
+      "en": "Could you confirm the payment due date and whether the bank releases the documents only after payment?",
+      "es": "¿Puede confirmar el vencimiento del pago y si el banco entrega los documentos después de recibirlo?",
+      "fr": "Pouvez-vous confirmer la date de paiement et préciser si la banque remet les documents après réception du paiement ?",
+      "pt": "Pode confirmar a data do pagamento e se o banco entrega os documentos após receber o pagamento?"
+    },
+    "level": "yellow",
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "FOB-E01"
+    ],
+    "signalDescription": "FOB 下明确提出远期付款交单",
+    "weight": 1,
+    "context": [
+      "\\bFOB\\b"
+    ],
+    "pattern": "\\b(?:D\\s*\\/\\s*P|documents against payment)\\s+(?:after sight|at\\s+\\d{1,3}\\s+days?)\\b|远期付款交单"
+  },
+  {
+    "id": "PAY-04",
+    "dimension": "付款方式",
+    "field": "付款方式",
+    "signalDescription": "对方明确为首单并提出承兑交单",
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "PAY-E02"
+    ],
+    "context": [
+      "\\b(?:this is (?:our|the) first (?:order|transaction)|our first order with you)\\b|(?:这是|本次为|属于)(?:我们|双方|我方)?(?:的)?(?:首次合作|首单)"
+    ],
+    "pattern": "\\b(?:payment (?:by|under|terms are)|pay(?:ment)? via|we (?:request|propose))\\s+(?:D\\s*\\/\\s*A|documents against acceptance)\\b|(?:付款(?:采用|走|使用)|要求|建议|接受|请用)(?:远期)?承兑交单",
+    "reason": "首单要求承兑交单，买方承兑后可取得单据，仍需核实到期付款安排。",
+    "reasonEn": "For a first order on D/A terms, the buyer obtains the documents on acceptance. Payment still needs to be verified at maturity.",
+    "action": "和托收行核对承兑、交单及付款条件，先确认可接受的首单方案。",
+    "actionEn": "Check acceptance, document release, and payment terms with the collecting bank before agreeing to first-order terms.",
+    "questions": {
+      "zh": "请确认承兑到期日、付款银行，以及首单是否可采用更早的付款安排？",
+      "en": "Could you confirm the acceptance maturity date, the paying bank and whether earlier payment is possible for the first order?",
+      "es": "¿Puede confirmar el vencimiento de la aceptación, el banco pagador y si es posible adelantar el pago del primer pedido?",
+      "fr": "Pouvez-vous confirmer l’échéance de l’acceptation, la banque payeuse et la possibilité d’un paiement plus tôt pour la première commande ?",
+      "pt": "Pode confirmar o vencimento do aceite, o banco pagador e se é possível antecipar o pagamento do primeiro pedido?"
+    }
+  },
+  {
+    "id": "PAY-05",
+    "dimension": "付款方式",
+    "field": "付款方式",
+    "signalDescription": "明确首单，同时要求整单赊销",
+    "context": [
+      "\\b(?:(?:this is|it's) (?:our|the) first order|our first order with you|es nuestro primer pedido|c['’]est notre première commande|este é nosso primeiro pedido)\\b|首次合作|第一次合作|首单"
+    ],
+    "pattern": "\\b(?:we (?:request|propose|require)|payment (?:by|on|via))\\s+(?:full (?:payment on )?|(?:the )?entire order (?:on )?)?(?:open account|O\\s*\\/\\s*A)\\b|\\b(?:solicitamos (?:pago en )?cuenta abierta|paiement en compte ouvert|pagamento em conta aberta)\\b|(?:要求|希望|付款方式为|只接受)(?:整单|全额|全部)?(?:赊销|赊账)",
+    "reason": "首次合作的整单赊销涉及交货后回款，需要明确付款责任与到期安排。",
+    "reasonEn": "A first order on open account calls for confirming who will pay and when payment is due.",
+    "action": "核对签约与付款主体，确认账期起算方式和首单可接受的付款方案。",
+    "actionEn": "Confirm the contracting and paying entities, the payment due date, and acceptable first-order terms.",
+    "questions": {
+      "zh": "请确认付款主体、账期从哪一天算起，以及首单是否可以采用定金加尾款的方式？",
+      "en": "Could you confirm who will make the payment, when it falls due, and whether a deposit is possible for the first order?",
+      "es": "¿Puede confirmar quién realizará el pago, cuándo vence y si es posible un anticipo para el primer pedido?",
+      "fr": "Pouvez-vous confirmer qui effectuera le paiement, à quelle date et si un acompte est possible pour la première commande ?",
+      "pt": "Pode confirmar quem fará o pagamento, qual é o vencimento e se é possível um adiantamento para o primeiro pedido?"
+    },
+    "evidenceIds": [
+      "PAY-E03"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending"
+  },
+  {
+    "id": "PAY-06",
+    "dimension": "付款方式",
+    "field": "异常信号",
+    "signalDescription": "买家明确提出用个人或第三方账户代付",
+    "context": [],
+    "pattern": "\\bwe\\s+(?:will\\s+)?(?:pay|remit|wire the funds)\\s+(?:you\\s+)?(?:from|through)\\s+(?:(?:our|an?|the)\\s+)?(?:third[- ]party|personal)\\s+(?:bank\\s+)?account\\b|\\b(?:pagaremos desde una cuenta (?:personal|de un tercero)|nous paierons depuis un compte (?:personnel|tiers)|pagaremos de uma conta (?:pessoal|de terceiro))\\b|(?:我方|我们|买方)(?:将|会|拟|要)(?:从|通过|用)(?:个人|第三方)(?:银行)?账户(?:代)?(?:付款|转账|汇款)",
+    "reason": "付款人可能与订单上的买家不同，需确认代付授权和款项归属。",
+    "reasonEn": "If the payer differs from the buyer, verify the payer’s authorization and how the payment will be matched to the order.",
+    "action": "经原有渠道核对签约主体与付款人，并请合规或收款银行确认所需凭证。",
+    "actionEn": "Verify the parties through an established contact and ask the receiving bank what supporting records are needed.",
+    "questions": {
+      "zh": "请说明付款账户持有人与下单公司的关系，并提供可核对的代付款授权。",
+      "en": "Please explain the payer’s relationship to the ordering company and provide authorization for payment on its behalf.",
+      "es": "Por favor, explique la relación del pagador con la empresa compradora y aporte la autorización correspondiente.",
+      "fr": "Merci de préciser le lien entre le payeur et la société qui commande et de fournir l’autorisation correspondante.",
+      "pt": "Por favor, informe a relação do pagador com a empresa compradora e envie a autorização correspondente."
+    },
+    "evidenceIds": [
+      "PAY-E04"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending"
+  },
+  {
+    "id": "PAY-07",
+    "dimension": "付款方式",
+    "field": "付款方式",
+    "signalDescription": "双方曾约定发货前付款，买家请求推迟到发货或到货后",
+    "context": [
+      "\\b(?:we|both parties) (?:already )?agreed (?:to|on) (?:payment|paying|pay) before shipment\\b|\\b(?:acordamos pagar antes del envío|nous avons convenu de payer avant l’expédition|combinamos pagar antes do envio)\\b|(?:双方|我们)(?:原|此前|已经|已)(?:约定|同意)(?:在)?(?:发货|装船)前(?:付款|付清)"
+    ],
+    "pattern": "\\b(?:change the payment (?:terms )?to (?:payment )?after (?:shipment|delivery)|move (?:the )?payment (?:due date )?to after (?:shipment|delivery)|defer (?:the )?payment until after (?:shipment|delivery))\\b|\\b(?:aplazar el pago hasta después de la entrega|reporter le paiement après la livraison|adiar o pagamento para depois da entrega)\\b|(?:请|要求|希望)(?:改为|改成|延至|推迟至)(?:发货|装船|到货|交货)后(?:再)?(?:付款|付清)",
+    "reason": "付款节点由发货前改到发货后，需确认双方是否同意变更以及新的起算条件。",
+    "reasonEn": "The buyer proposes changing the agreed timing from before shipment to after shipment or delivery.",
+    "action": "确认原条款、变更授权、最终付款节点及对应单据。",
+    "actionEn": "Confirm the original terms, authority for the amendment, the new due point and supporting documents.",
+    "evidenceIds": [
+      "PAY-E03",
+      "PAY-E06"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请确认这是否为正式付款条件变更，并提供新的付款日期和起算凭据。",
+      "en": "Could you confirm whether this is a formal change to the payment terms and provide the new due date and supporting document?",
+      "es": "¿Puede confirmar si el cambio de condiciones de pago es formal y enviar la fecha de vencimiento y el documento de referencia?",
+      "fr": "Pouvez-vous confirmer la modification officielle des conditions de paiement et fournir la nouvelle échéance et le document de référence ?",
+      "pt": "Pode confirmar se a mudança nas condições de pagamento é formal e informar o novo vencimento e o documento de referência?"
+    }
+  },
+  {
+    "id": "PAY-08",
+    "dimension": "付款方式",
+    "field": "付款方式",
+    "signalDescription": "买家把付款明确设为货物转售后的条件",
+    "context": [],
+    "pattern": "\\b(?:we (?:will |can )?pay only (?:after|once) (?:we (?:resell|sell) the goods|the goods (?:are|have been) (?:resold|sold))|payment (?:is due only|will be made only) after (?:resale|we sell the goods))\\b|\\b(?:solo pagaremos después de revender la mercancía|nous paierons uniquement après la revente|só pagaremos depois de revender a mercadoria)\\b|(?:我们|买方|我方)?(?:只有|仅在)(?:货物)?(?:转售|售出)(?:完成)?后(?:才|再)?(?:付款|结算)",
+    "reason": "付款取决于买家能否转售，需明确结算期限、库存和未售货物处理。",
+    "reasonEn": "Payment is contingent on resale. Confirm settlement dates, inventory reporting and unsold inventory handling.",
+    "action": "问清转售凭据、最长结算时间和未售库存处理方式。",
+    "actionEn": "Confirm how resale is documented, the latest settlement date, and how unsold stock will be handled.",
+    "evidenceIds": [
+      "PAY-E05",
+      "PAY-E07"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请确认转售记录、最迟付款日和未售货物的处理方式。",
+      "en": "Could you confirm the resale records, the latest payment date, and how any unsold goods will be handled?",
+      "es": "¿Puede confirmar los registros de reventa, la fecha límite de pago y cómo se tratará la mercancía sin vender?",
+      "fr": "Pouvez-vous confirmer les justificatifs de revente, la date limite de paiement et le traitement des invendus ?",
+      "pt": "Pode confirmar os registros de revenda, a data limite de pagamento e o tratamento da mercadoria não vendida?"
+    }
+  }
+]

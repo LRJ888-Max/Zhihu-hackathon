@@ -1,0 +1,114 @@
+[
+  {
+    "id": "BUYER-01",
+    "dimension": "买家身份",
+    "field": "买家身份",
+    "reason": "原公司已经注销，订单拟转到新公司，需要核验当前交易主体及其授权。",
+    "reasonEn": "The prior company has dissolved and the buyer proposes ordering under a new legal entity.",
+    "action": "用独立渠道核验新主体登记及签约人授权，并核对订单与收付款主体是否一致。",
+    "actionEn": "Verify the new entity and signatory independently, then cross-check the ordering and payment entities.",
+    "questions": {
+      "zh": "请提供新公司的法定名称、注册编号和签约联系人，方便我们核对订单主体。",
+      "en": "Please provide the new company’s registered name, company number and authorized contact so we can verify the ordering entity.",
+      "es": "Por favor, envíe la razón social, el número de registro y el contacto autorizado de la nueva empresa para verificar el pedido.",
+      "fr": "Merci de communiquer la raison sociale, le numéro d’immatriculation et le contact habilité de la nouvelle entreprise.",
+      "pt": "Por favor, envie a razão social, o número de registro e o contato autorizado da nova empresa para verificarmos o pedido."
+    },
+    "evidenceIds": [
+      "SCAM-E01"
+    ],
+    "level": "yellow",
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "signalDescription": "原公司注销后，明确要求以新主体下单",
+    "weight": 1,
+    "context": [
+      "\\b(?:previous|old|former) (?:company|entity) (?:was|has been) dissolved\\b|(?:原|之前的|此前的)(?:公司|主体)(?:已|已经)注销"
+    ],
+    "pattern": "\\b(?:place|issue|sign)\\s+(?:this |the |our |a )?(?:new )?(?:purchase )?order\\s+(?:under|in the name of)\\s+(?:our |a |the )?new (?:company|entity)\\b|(?:请用|现用|改用|以)新(?:公司|主体)(?:名义)?(?:下单|签单|签约)"
+  },
+  {
+    "id": "BUYER-02",
+    "dimension": "买家身份",
+    "field": "买家身份",
+    "signalDescription": "发件人自称采购代理并明确拒绝提供最后签约主体",
+    "context": [
+      "\\b(?:we are (?:a|the|your) (?:purchasing|procurement|sourcing) agent|somos un agente de compras|nous sommes un agent d’achat|somos um agente de compras)\\b|(?:我们|我方)(?:是|作为)(?:采购|寻源)代理"
+    ],
+    "pattern": "\\b(?:we (?:will not|won['’]t|refuse to|cannot) (?:disclose|provide|identify) (?:the |our )?(?:final contracting (?:party|entity)|contracting company|actual buyer))\\b|\\b(?:no revelaremos la entidad contratante|nous ne communiquerons pas l’entité contractante|não divulgaremos a entidade contratante)\\b|(?:拒绝|不愿|不会|无法)(?:披露|提供|说明|告知)(?:最终)?(?:签约主体|签约公司|实际买家)",
+    "reason": "发件人说自己是采购代理，但拒绝提供签约主体，需确认代理权限及实际签约与付款方。",
+    "reasonEn": "A purchasing agent declines to identify the contracting party. Verify the agency authority and the parties to the transaction.",
+    "action": "先核对代理授权、签约公司登记信息和付款安排，再确定下一步。",
+    "actionEn": "Verify the agency mandate, registered contracting company and payment arrangements before proceeding.",
+    "evidenceIds": [
+      "BUYER-E01"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请提供最终签约主体的法定名称、采购代理授权和付款主体。",
+      "en": "Could you provide the contracting company’s legal name, the purchasing mandate, and the intended payer?",
+      "es": "¿Puede proporcionar la razón social de la empresa contratante, su mandato de compra y quién realizará el pago?",
+      "fr": "Pouvez-vous fournir la raison sociale de l’entité contractante, le mandat d’achat et l’identité du payeur ?",
+      "pt": "Pode informar o nome legal da entidade contratante, a autorização de compra e quem fará o pagamento?"
+    }
+  },
+  {
+    "id": "BUYER-03",
+    "dimension": "买家身份",
+    "field": "买家身份",
+    "signalDescription": "发件人使用免费邮箱并明确声称受某企业委托采购",
+    "context": [],
+    "requiresSignal": "DOMAIN-01",
+    "pattern": "\\b(?:we (?:have been|are) authorized by|we (?:act|purchase) on behalf of)\\s+[\\p{L}\\d][\\p{L}\\d &-]{1,42}\\s+(?:Ltd|Limited|Inc|Corp|LLC|GmbH|SAS)\\b|\\b(?:estamos autorizados por|nous sommes mandatés par|fomos autorizados pela)\\s+[\\p{L}\\d][\\p{L}\\d &-]{1,42}\\s+(?:Ltd|Limited|Inc|Corp|LLC|GmbH|SAS|Ltda)\\b|(?:我们|我方)(?:受|代表)[\\p{L}\\d -]{2,30}(?:公司|集团)(?:委托|授权)?(?:为其)?(?:采购|下单)",
+    "reason": "来信用免费邮箱且声称代表某家公司采购，需核对公司授权和实际交易主体。",
+    "reasonEn": "The sender uses a free email domain and claims to buy on behalf of a named company. Verify the authorization.",
+    "action": "通过独立取得的企业渠道确认采购授权，以及签约、付款各方。",
+    "actionEn": "Use an independently sourced company contact to verify purchasing authority and the contracting and paying entities.",
+    "evidenceIds": [
+      "PAY-E04"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请提供委托公司的法定名称、公司邮箱联系人和可核对的采购授权。",
+      "en": "Please provide the legal name of the company, a corporate email contact, and verifiable purchasing authorization.",
+      "es": "Por favor, indique la razón social, un contacto corporativo y la autorización de compra verificable.",
+      "fr": "Merci de fournir la raison sociale, un contact professionnel de l’entreprise et un mandat d’achat vérifiable.",
+      "pt": "Por favor, informe a razão social, um contato de e-mail corporativo e uma autorização de compra verificável."
+    }
+  },
+  {
+    "id": "BUYER-04",
+    "dimension": "买家身份",
+    "field": "买家邮箱域名",
+    "signalDescription": "发件人主域名与人工确认的企业主域名采用相同后缀且仅有一处常见拼写差异",
+    "domainComparison": true,
+    "reason": "发件域名和人工确认的企业域名拼写相近，需要通过已知的公司渠道核对发件人与采购授权。",
+    "reasonEn": "The sender’s domain closely resembles the independently confirmed company domain. Verify the sender and authority through an established contact.",
+    "action": "与已核对的企业联系人独立确认发件邮箱和采购授权。",
+    "actionEn": "Independently contact the established company contact to verify the sender address and purchasing authority.",
+    "evidenceIds": [
+      "BUYER-E02"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请通过我们已核对的公司渠道确认采购联系人和本单的授权信息。",
+      "en": "Could you confirm the purchasing contact and authorization through the company channel we have already verified?",
+      "es": "¿Puede confirmar el contacto de compras y la autorización por el canal de la empresa que ya verificamos?",
+      "fr": "Pouvez-vous confirmer le contact d’achat et l’autorisation par le canal de l’entreprise que nous avons déjà vérifié ?",
+      "pt": "Pode confirmar o contato de compras e a autorização pelo canal da empresa que já verificamos?"
+    }
+  }
+]

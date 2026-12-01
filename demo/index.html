@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>看山出海参谋</title>
+  <link rel="stylesheet" href="./F11/style.css">
+</head>
+<body>
+<main>
+  <header class="brand"><i aria-hidden="true"></i>看山出海参谋</header>
+  <section class="hero">
+    <div><h1>外贸询盘体检</h1><p>粘贴买家的邮件，核对付款条款并准备回复。</p></div>
+
+  </section>
+  <div class="workbench">
+  <form>
+    <label for="inquiry">询盘正文</label>
+    <textarea id="inquiry" required maxlength="5000" rows="5" placeholder="粘贴买家的邮件或聊天记录"></textarea>
+    <div class="actions">
+      <button class="primary">开始体检</button>
+    </div>
+  </form>
+  <section class="cases" aria-labelledby="cases-title">
+    <div class="cases-heading"><h2 id="cases-title">从一封询盘开始</h2><span>载入内容</span></div>
+    <div class="case-strip">
+      <button type="button" id="sample" class="case"><span class="case-preview blue"><span>FOB Ningbo</span><small>Payment before shipment</small></span><strong>发货前付款</strong><small>数量、贸易术语和付款条件齐全</small></button>
+      <button type="button" id="change" class="case"><span class="case-preview amber"><span>Net 60</span><small>Payment after delivery</small></span><strong>货到后 60 天付款</strong><small>对比付款条款变化后的风险</small></button>
+      <button type="button" id="missing" class="case"><span class="case-preview slate"><span>RFQ</span><small>Payment terms to confirm</small></span><strong>付款条件待补充</strong><small>查看信息不足时如何追问</small></button>
+    </div>
+  </section>
+  </div>
+  <p id="status" role="status"></p>
+  <section id="results" hidden tabindex="-1" aria-label="体检结果">
+    <div class="grid">
+      <article class="risk"><h2>风险清单</h2><p id="level"></p><div id="hits"></div><div id="experts"></div><button id="summary">复制体检摘要</button></article>
+      <article class="parsed"><h2>解析结果</h2><dl id="fields"></dl></article>
+      <article><h2>回复草稿</h2><select id="lang" aria-label="草稿语言"><option value="en">English</option><option value="zh">中文</option><option value="es">Español</option><option value="fr">Français</option><option value="pt">Português</option></select> <button id="retry">重新生成</button><pre id="draft" aria-live="polite"></pre><button id="copy">复制草稿</button></article>
+    </div>
+  </section>
+  <footer><button id="export-feedback">导出本机反馈</button></footer>
+</main>
+<script type="module" src="./F11/app.js"></script>
+</body>
+</html>

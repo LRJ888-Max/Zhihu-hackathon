@@ -1,0 +1,117 @@
+[
+  {
+    "id": "CERT-01",
+    "dimension": "认证要求",
+    "field": "认证要求",
+    "signalDescription": "明确要求另一型号使用现有 CE 文件且跳过覆盖范围核对",
+    "context": [],
+    "pattern": "\\b(?:reuse|use) (?:the |our )?(?:same |existing )?(?:CE certificate|CE declaration|declaration of conformity) for (?:(?:a|the) (?:different|new) model|another model) (?:without (?:checking|verifying) (?:coverage|(?:the|its) scope)|not listed (?:in|on) the (?:certificate|declaration))\\b|\\b(?:usen el certificado CE para otro modelo sin verificar su alcance|utilisez le certificat CE pour un autre modèle sans vérifier sa portée|usem o certificado CE para outro modelo sem verificar o escopo)\\b|(?:请把|请用|要求将)(?:旧型号的|现有的|原来的)\\s*CE\\s*(?:证书|符合性声明)(?:直接)?(?:用于|套到)(?:未列明的|未覆盖的)(?:新|其他)型号",
+    "reason": "新型号是否包含在已有文件中需要核对。",
+    "reasonEn": "Check whether the existing conformity documents cover the new model.",
+    "action": "对照产品型号和现有文件的适用范围，确认需补充的资料。",
+    "actionEn": "Compare the new model against the scope of the existing documents and identify any paperwork still needed.",
+    "questions": {
+      "zh": "请提供新型号、目标市场及现有文件适用的型号清单。",
+      "en": "Please provide the new model, target market, and the list of models covered by the existing documents.",
+      "es": "Por favor, indique el modelo nuevo, el mercado de destino y los modelos incluidos en los documentos actuales.",
+      "fr": "Merci de préciser le nouveau modèle, le marché visé et les modèles couverts par les documents actuels.",
+      "pt": "Por favor, informe o novo modelo, o mercado de destino e a lista de modelos abrangidos pelos documentos atuais."
+    },
+    "evidenceIds": [
+      "CERT-E01",
+      "CERT-E06"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending"
+  },
+  {
+    "id": "CERT-02",
+    "dimension": "认证要求",
+    "field": "认证要求",
+    "signalDescription": "买家要求先贴 CE 标识，再补适用的符合性评估或文件",
+    "context": [
+      "\\bCE\\b"
+    ],
+    "sameClause": true,
+    "pattern": "\\b(?:affix|apply|put) (?:the )?CE (?:mark(?:ing)?|label) (?:now |first )?(?:before (?:we |you )?(?:completing |complete |carry out )?(?:the )?(?:conformity assessment|conformity documentation|technical documentation)|first and (?:complete|provide) (?:the )?(?:conformity assessment|conformity documents?|technical file) later)\\b|\\b(?:coloque el marcado CE antes de completar la evaluación|apposez le marquage CE avant de terminer l’évaluation|aplique a marcação CE antes de concluir a avaliação)\\b|(?:先|立即)(?:贴上?|加贴|印(?:上|制))\\s*CE\\s*(?:标识|标志|标签)[ ,，]*?(?:之后|随后|以后|再)(?:补|做|完成)(?:符合性(?:评估|文件)|技术文件|检测)",
+    "reason": "先贴标再补符合性材料，可能与目标市场适用的评估程序冲突。",
+    "reasonEn": "Applying the mark before completing conformity work may conflict with the applicable process.",
+    "action": "确认型号与目标市场，和合规人员核对该产品的标签及评估步骤。",
+    "actionEn": "Confirm the model and market, then verify the applicable marking and assessment steps with the compliance team.",
+    "questions": {
+      "zh": "请提供产品型号、销售市场及当前的符合性评估和文件状态。",
+      "en": "Please confirm the product model, intended market, and the current status of the conformity documents and assessment.",
+      "es": "Por favor, confirme el modelo, el mercado y el estado de la evaluación y de los documentos de conformidad.",
+      "fr": "Merci de confirmer le modèle, le marché visé et l’état de l’évaluation et des dossiers de conformité.",
+      "pt": "Por favor, confirme o modelo, o mercado de destino e a situação da avaliação e dos documentos de conformidade."
+    },
+    "evidenceIds": [
+      "CERT-E02"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending"
+  },
+  {
+    "id": "CERT-03",
+    "dimension": "认证要求",
+    "field": "认证要求",
+    "signalDescription": "明确要求把检验或检测报告的签发日期写在实际检测之前",
+    "context": [],
+    "pattern": "\\b(?:backdate|date) (?:the )?(?:test|inspection) report (?:to a date )?before (?:the actual test|testing (?:took place|was performed)|the test was performed)\\b|\\b(?:set|record) (?:the )?(?:test|inspection) report(?:'s)? issue date (?:to a date )?before (?:the actual test|testing (?:took place|was performed))\\b|\\b(?:feche el informe antes de la prueba real|datez le rapport avant l’essai réel|date o relatório antes do ensaio real)(?!\\p{L})|(?:请|要求)(?:将|把)?(?:检测|检验)报告(?:的)?(?:签发|出具)?日期(?:倒填|倒签|改为|填为)(?:到|在)?(?:实际)?(?:检测|检验)(?:时间)?(?:前|之前)",
+    "reason": "目前拟定的报告签发日期早于实际检测，需要核对检测记录、签发信息和报告真实性。",
+    "reasonEn": "The requested report date precedes the actual test. Verify the test records, issuance details and report authenticity.",
+    "action": "通过独立联系的签发机构核对原始检测时间、报告编号和签发记录。",
+    "actionEn": "Check the actual test date, report number and issuance directly with the issuing laboratory.",
+    "questions": {
+      "zh": "请提供签发机构、报告编号及可核对的实际检测日期。",
+      "en": "Could you provide the issuing laboratory, report number, and a verifiable date for the actual test?",
+      "es": "¿Puede indicar el laboratorio emisor, el número del informe y la fecha verificable del ensayo real?",
+      "fr": "Pouvez-vous indiquer le laboratoire émetteur, le numéro du rapport et la date vérifiable de l’essai ?",
+      "pt": "Pode informar o laboratório emissor, o número do relatório e a data verificável do ensaio?"
+    },
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "CERT-E04",
+      "CERT-E06"
+    ]
+  },
+  {
+    "id": "CERT-04",
+    "dimension": "认证要求",
+    "field": "认证要求",
+    "signalDescription": "明确要求用 ISO 9001 管理体系证书替代产品认证或符合性文件",
+    "context": [],
+    "pattern": "\\b(?:use|accept|submit|provide) (?:the |our |your )?ISO\\s*9001 (?:certificate|certification) (?:instead of|in place of|as a substitute for) (?:the |a )?(?:product certificate|product certification|product conformity documents?|CE declaration)\\b|\\b(?:use el certificado ISO 9001 en lugar del certificado del producto|utilisez le certificat ISO 9001 à la place du certificat produit|use o certificado ISO 9001 no lugar do certificado do produto)\\b|(?:用|使用|拿|以)\\s*ISO\\s*9001\\s*(?:体系证书|认证证书|认证|证书)(?:来)?(?:替代|代替|作为)(?:产品证书|产品认证|产品符合性文件|CE符合性声明)",
+    "reason": "管理体系和产品文件的适用对象不同，需要核对目标市场和型号实际要求。",
+    "reasonEn": "A management system certificate and product conformity documentation have different scopes.",
+    "action": "请合规人员核对产品型号、市场要求和需要提交的文件种类。",
+    "actionEn": "Confirm with the compliance team which documents are needed for the model and market.",
+    "evidenceIds": [
+      "CERT-E03",
+      "CERT-E05",
+      "CERT-E07"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请确认产品型号、目标市场和所需的产品符合性文件清单。",
+      "en": "Could you confirm the product model, target market, and list of required product conformity documents?",
+      "es": "¿Puede confirmar el modelo, el mercado de destino y los documentos de conformidad del producto requeridos?",
+      "fr": "Pouvez-vous confirmer le modèle, le marché visé et les documents de conformité du produit requis ?",
+      "pt": "Pode confirmar o modelo, o mercado de destino e os documentos de conformidade exigidos para o produto?"
+    }
+  }
+]

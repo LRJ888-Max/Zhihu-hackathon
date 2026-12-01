@@ -1,0 +1,496 @@
+{
+  "PAY-E01": {
+    "kind": "answer",
+    "title": "外贸客户赊账怎么处理（页面英文标题意译）",
+    "author": "外贸一族",
+    "editedOn": "2020-07-21",
+    "url": "https://www.zhihu.com/en/answer/1351715889",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-11-29",
+    "publication": "pending",
+    "ruleIds": [
+      "PAY-01"
+    ],
+    "summary": "答主建议，给客户赊账前先考虑已有合作是否充分。此经验支持核验合作历史，未给出统一的 60 天阈值。",
+    "titleEn": "How to handle accounts receivable for foreign trade customers?",
+    "summaryEn": "The author recommends considering past cooperation before extending credit. The answer does not establish a universal 60-day threshold."
+  },
+  "FOB-E01": {
+    "kind": "answer",
+    "title": "FOB 贸易条件对买方有哪些风险，如何应对（页面标题意译）",
+    "author": "wangye",
+    "editedOn": "2015-08-10",
+    "url": "https://www.zhihu.com/en/answer/58562569",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-11-30",
+    "publication": "pending",
+    "ruleIds": [
+      "PAY-02",
+      "PAY-03",
+      "LC-01",
+      "LC-02",
+      "PORT-01",
+      "PORT-05"
+    ],
+    "summary": "答主以 FOB 出口为例，讨论买方指定货代的费用和放货条件，建议向银行核实实际到账，并提醒复核远期付款交单及由买方控制的信用证单据。 文中还提到原始提单和货物放行的核对。",
+    "titleEn": "What are the risks for the buyer under the FOB trade term?",
+    "summaryEn": "The author discusses buyer-nominated forwarders under FOB, checking receipt of funds with the bank, deferred D/P, and credit documents controlled by the buyer. The answer also discusses cargo release against original documents."
+  },
+  "SCAM-E01": {
+    "kind": "answer",
+    "title": "外贸遇到诈骗公司怎么办（页面标题意译）",
+    "author": "义乌之狼",
+    "editedOn": "2022-04-02",
+    "url": "https://www.zhihu.com/en/answer/2420034745",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-11-30",
+    "publication": "pending",
+    "ruleIds": [
+      "SCAM-01",
+      "BUYER-01",
+      "SCAM-05"
+    ],
+    "summary": "答主描述了原公司解散后以新主体继续发出采购需求，以及对方未签形式发票便要求寄样、事后拒付样品费的情形。 也描述了采购方把个人回扣与下单绑定的案例。",
+    "titleEn": "What should I do if I encounter a scam company in foreign trade?",
+    "summaryEn": "The author describes buyers ordering under a different entity after dissolution, and requesting samples before signing a pro forma invoice. It also describes buyers linking personal kickbacks to a purchase."
+  },
+  "LC-E01": {
+    "kind": "answer",
+    "title": "你见过的信用证软条款最常见的是哪些（页面标题意译）",
+    "titleEn": "What are the most common soft clauses in letters of credit that you have seen?",
+    "author": "李新立律师",
+    "editedOn": "2022-04-22",
+    "url": "https://www.zhihu.com/en/answer/2451753567",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-11-30",
+    "publication": "pending",
+    "summary": "答主列举了样品经开证申请人确认后才生效、单据须使馆官员签字、检验证书签发日期须晚于提单等条款。",
+    "summaryEn": "The author identifies applicant approval of samples as a condition for effectiveness, embassy signatures on documents, and inspection certificates dated after the bill of lading.",
+    "ruleIds": [
+      "LC-03",
+      "LC-04",
+      "LC-05"
+    ]
+  },
+  "PAY-E02": {
+    "kind": "answer",
+    "title": "外贸业务中常见的付款方式有哪些（页面标题意译）",
+    "titleEn": "What are the common payment methods for foreign trade business?",
+    "author": "Loly的外贸笔记",
+    "editedOn": "2024-04-29",
+    "url": "https://www.zhihu.com/en/answer/3482314477",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-11-30",
+    "publication": "pending",
+    "summary": "答主解释承兑交单的流程。买方承兑远期汇票后，托收行向买方交单。",
+    "summaryEn": "The author describes the D/A process, in which the bank releases the documents after the buyer accepts a time draft.",
+    "ruleIds": [
+      "PAY-04"
+    ]
+  },
+  "PAY-E03": {
+    "kind": "answer",
+    "title": "外贸 OA、DA、DP 分别是什么意思（页面标题意译）",
+    "titleEn": "What do O, A, and P in foreign trade OA, DA, and DP stand for?",
+    "author": "一只外贸狗",
+    "editedOn": "2025-06-24",
+    "url": "https://www.zhihu.com/en/answer/1920854693153870921",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-11-30",
+    "publication": "pending",
+    "summary": "答主把 OA 解释为赊销，介绍其与承兑交单等结算方式的区别。 答主也提醒，结算方式和具体的付款时间应分开约定。",
+    "summaryEn": "The answer identifies open account as a credit sale and compares it with other settlement methods. It also distinguishes the payment method from the negotiated timing.",
+    "ruleIds": [
+      "PAY-05",
+      "PAY-07"
+    ]
+  },
+  "PAY-E04": {
+    "kind": "answer",
+    "title": "外贸企业如何提高防范交易诈骗的警觉（页面标题意译）",
+    "titleEn": "How can export companies improve awareness of payment fraud?",
+    "author": "是球球学姐啊",
+    "editedOn": "2022-08-01",
+    "url": "https://www.zhihu.com/en/answer/2602611002",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-11-30",
+    "publication": "pending",
+    "summary": "答主以外贸收款实务为例，建议确认打款主体，并核对来源不清的款项。 对话时也可用企业邮箱核对采购联系人。",
+    "summaryEn": "The author recommends checking who remits the funds and verifying unclear payments. The answer also suggests using a company email channel for verification.",
+    "ruleIds": [
+      "PAY-06",
+      "BUYER-03"
+    ]
+  },
+  "PORT-E01": {
+    "kind": "answer",
+    "title": "CIF 条件下由哪一方办理保险（页面标题意译）",
+    "titleEn": "Which party arranges the insurance under CIF?",
+    "author": "外贸啊寻",
+    "editedOn": "2021-12-17",
+    "url": "https://www.zhihu.com/en/answer/2274699457",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-11-30",
+    "publication": "pending",
+    "summary": "答主介绍 CIF 项下的保险安排，也比较 DDP 的进口清关事项。具体项目需核对所用术语版本及合同。",
+    "summaryEn": "The answer discusses insurance under CIF and import clearance under DDP. The application depends on the agreed terms and version.",
+    "ruleIds": [
+      "PORT-02",
+      "PORT-07"
+    ]
+  },
+  "CERT-E01": {
+    "kind": "answer",
+    "title": "亚马逊 CE 符合性声明是什么意思（页面标题意译）",
+    "titleEn": "What does an Amazon CE declaration of conformity mean?",
+    "author": "讯科检测尹工",
+    "editedOn": "2022-11-26",
+    "url": "https://www.zhihu.com/en/answer/2775619652",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-11-30",
+    "publication": "pending",
+    "summary": "答主在解释符合性声明时列出产品及型号信息。用于提示核对文件覆盖的产品型号。",
+    "summaryEn": "The answer lists product and model information among the details recorded in a declaration of conformity.",
+    "ruleIds": [
+      "CERT-01"
+    ]
+  },
+  "CERT-E02": {
+    "kind": "answer",
+    "title": "出口欧洲为什么需要 CE 认证（页面标题意译）",
+    "titleEn": "Why is CE marking required for exports to Europe?",
+    "author": "国际认证检测",
+    "editedOn": "2024-06-20",
+    "url": "https://www.zhihu.com/en/answer/3536258509",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-11-30",
+    "publication": "pending",
+    "summary": "答主介绍欧洲 CE 标识、制造商职责及符合性相关流程。实际适用范围和评估顺序需按产品核对官方规则。",
+    "summaryEn": "The answer discusses CE marking, the manufacturer’s role, and the conformity process. Confirm applicable requirements for the particular product.",
+    "ruleIds": [
+      "CERT-02"
+    ]
+  },
+  "SCAM-E02": {
+    "kind": "answer",
+    "title": "外贸老板要警惕哪些交易骗局（页面标题意译）",
+    "titleEn": "Which foreign trade scams should business owners watch for?",
+    "author": "外贸牛",
+    "editedOn": "2023-03-22",
+    "url": "https://www.zhihu.com/en/answer/2948113062",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-11-30",
+    "publication": "pending",
+    "summary": "回答转述一宗买方声称多付款、要求出口商转给其他收款人的案例。案例提醒应通过银行核对实际到账。",
+    "summaryEn": "The answer recounts a claimed overpayment followed by a request to transfer the excess to other recipients.",
+    "ruleIds": [
+      "SCAM-04"
+    ]
+  },
+  "PORT-E02": {
+    "kind": "answer",
+    "title": "如何拟订国际货物买卖合同（页面标题意译）",
+    "titleEn": "How to draft an international sales contract",
+    "author": "天平民法",
+    "editedOn": "2024-04-15",
+    "url": "https://www.zhihu.com/en/answer/3466406595",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "回答把运输目的车站、码头或机场列为合同需要明确的地点。",
+    "summaryEn": "The answer lists a named destination station, pier or airport among the contract details.",
+    "ruleIds": [
+      "PORT-03"
+    ]
+  },
+  "PORT-E03": {
+    "kind": "answer",
+    "title": "海运收货人能否更改目的地（页面标题意译）",
+    "titleEn": "Can the consignee change the sea freight destination?",
+    "author": "Simplewmn",
+    "editedOn": "2024-10-30",
+    "url": "https://www.zhihu.com/en/answer/18271354824",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "回答讨论变更目的地时由哪一方向承运人提出申请。实际能否变更取决于合同、单据和承运人。",
+    "summaryEn": "The answer discusses who may ask the carrier to change the destination. Confirm the process with the actual carrier.",
+    "ruleIds": [
+      "PORT-04"
+    ]
+  },
+  "CERT-E03": {
+    "kind": "answer",
+    "title": "体系认证和产品认证的区别与联系（页面标题意译）",
+    "titleEn": "How do management system certification and product certification differ?",
+    "author": "李民Owen",
+    "editedOn": "2023-10-31",
+    "url": "https://www.zhihu.com/en/answer/3272030755",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主分别讨论组织的质量管理体系认证和针对产品的认证。",
+    "summaryEn": "The answer distinguishes management system certification for an organization from certification of products.",
+    "ruleIds": [
+      "CERT-04"
+    ]
+  },
+  "BUYER-E01": {
+    "kind": "answer",
+    "title": "外贸新人常会踩哪些坑（页面标题意译）",
+    "titleEn": "What common pitfalls do new export traders face?",
+    "author": "Susan Zhang",
+    "editedOn": "2021-11-30",
+    "url": "https://www.zhihu.com/en/answer/2250170269",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主建议下单前核对企业主体、官网与邮箱，警惕临时变更交易条件并要求第三方参与履约。",
+    "summaryEn": "The author recommends verifying the counterparty and checking requests to alter agreed terms or bring in a third party.",
+    "ruleIds": [
+      "SCAM-02",
+      "BUYER-02"
+    ]
+  },
+  "SCAM-E03": {
+    "kind": "answer",
+    "title": "外贸企业遇到外贸骗子怎么办（页面标题意译）",
+    "titleEn": "What should a foreign trade company do when it encounters a potential scam?",
+    "author": "古德",
+    "editedOn": "2018-03-26",
+    "url": "https://www.zhihu.com/en/answer/350823082",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主列举借采购或业务洽谈要求制造商预付费用的情景，建议先核实费用与交易的真实性。",
+    "summaryEn": "The answer describes purported trading companies requesting advance fees in connection with negotiations.",
+    "ruleIds": [
+      "SCAM-03"
+    ]
+  },
+  "SCAM-E04": {
+    "kind": "answer",
+    "title": "收到更改账号的邮件该怎样辨别（页面标题意译）",
+    "titleEn": "Is an email about changing an Apple ID genuine?",
+    "author": "要的就是范儿",
+    "editedOn": "2020-07-04",
+    "url": "https://www.zhihu.com/en/answer/1318800901",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主举例说明邮件链接可能引向收集密码的页面。此处用于识别邮件要求到外部页面填写邮箱凭证这一风险信号。",
+    "summaryEn": "The author describes password requests on pages reached through suspect messages.",
+    "ruleIds": [
+      "SCAM-06"
+    ]
+  },
+  "PAY-E05": {
+    "kind": "answer",
+    "title": "京东自营商品由谁出资采购（页面标题意译）",
+    "titleEn": "Are JD directly operated products bought with JD’s funds?",
+    "author": "曹小胖",
+    "editedOn": "2017-05-20",
+    "url": "https://www.zhihu.com/en/answer/172232369",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主描述一种供货后等商品售出再与供应商结算的安排。",
+    "summaryEn": "The answer describes a supply arrangement in which settlement occurs after the goods sell.",
+    "ruleIds": [
+      "PAY-08"
+    ]
+  },
+  "PORT-E04": {
+    "kind": "answer",
+    "title": "海运提单如何理解及背书（页面标题意译）",
+    "titleEn": "How do marine bills of lading and endorsements work?",
+    "author": "冯诺伊曼",
+    "editedOn": "2022-03-08",
+    "url": "https://www.zhihu.com/en/answer/2380013694",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "回答区分卸货港、转运港和多式联运中的最终交付地等提单字段。",
+    "summaryEn": "The answer distinguishes ports of discharge, transshipment ports and final delivery fields on shipping documents.",
+    "ruleIds": [
+      "PORT-06"
+    ]
+  },
+  "BUYER-E02": {
+    "kind": "answer",
+    "title": "怎样区分真假网址与网站（页面标题意译）",
+    "titleEn": "How can genuine websites be distinguished from misleading ones?",
+    "author": "Gordon Choi",
+    "editedOn": "2018-03-15",
+    "url": "https://www.zhihu.com/en/answer/342154666",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主建议通过域名资料与已知联系方式核对网站所属主体。近似拼写比对是本地的候选提示。",
+    "summaryEn": "The author suggests verifying domain ownership and independently checking contact details.",
+    "ruleIds": [
+      "BUYER-04"
+    ]
+  },
+  "CERT-E04": {
+    "kind": "answer",
+    "title": "检验报告的内容怎么看（页面标题意译）",
+    "titleEn": "How do you read an inspection report?",
+    "author": "欧阳检测认证",
+    "editedOn": "2024-07-29",
+    "url": "https://www.zhihu.com/en/answer/3577316372",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主列出检测报告的机构、编号、送样及实际检测日期等字段，并解释日期关系到结果适用性。",
+    "summaryEn": "The answer lists the laboratory, report number, sample receipt and actual test dates as important report fields.",
+    "ruleIds": [
+      "CERT-03"
+    ]
+  },
+  "CERT-E05": {
+    "kind": "answer",
+    "title": "ISO 质量体系认证和产品质量认证有什么异同（页面标题意译）",
+    "titleEn": "How does ISO quality system certification differ from product certification?",
+    "author": "系统质量刘阳心理",
+    "editedOn": "2023-08-06",
+    "url": "https://www.zhihu.com/en/answer/3152364052",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主按适用对象区分企业品质管理体系与具体产品的认证。",
+    "summaryEn": "The answer distinguishes certification of an organization’s management system from certification of a specific product.",
+    "ruleIds": [
+      "CERT-04"
+    ]
+  },
+  "CERT-E06": {
+    "kind": "answer",
+    "title": "只知道项目名称怎样查 CE 证书（页面标题意译）",
+    "titleEn": "How can a CE certificate be checked when only the project name is known?",
+    "author": "知乎用户TwvbKw",
+    "editedOn": "2023-04-07",
+    "url": "https://www.zhihu.com/en/answer/2972685156",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主以示例说明怎样通过签发机构和证书编号核对记录，并提醒确认检测机构的适用范围。",
+    "summaryEn": "The answer demonstrates checking the issuer and certificate number and suggests confirming the organization’s scope.",
+    "ruleIds": [
+      "CERT-01",
+      "CERT-03"
+    ]
+  },
+  "PORT-E05": {
+    "kind": "answer",
+    "title": "如何联系指定货代订舱（页面标题意译）",
+    "titleEn": "How is cargo space booked through a designated freight forwarder?",
+    "author": "国际律师周誓超",
+    "editedOn": "2023-07-27",
+    "url": "https://www.zhihu.com/en/answer/3137968132",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "回答分析货代受托订舱后发生目的港附加费用的案例。用于提示核对委托关系、费用和货代职责。",
+    "summaryEn": "The answer discusses a cargo booking case involving a freight agent and additional charges at the destination port.",
+    "ruleIds": [
+      "PORT-01"
+    ]
+  },
+  "PAY-E06": {
+    "kind": "answer",
+    "title": "外贸出口常见付款方式有哪些（页面标题意译）",
+    "titleEn": "What are common payment methods in foreign trade exports?",
+    "author": "外贸百晓生",
+    "editedOn": "2023-05-23",
+    "url": "https://www.zhihu.com/en/answer/3040774764",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主区分发货前和发货后电汇，提示核对具体付款节点和相关单据。",
+    "summaryEn": "The author compares payment before shipment with later payment and describes associated documents.",
+    "ruleIds": [
+      "PAY-07"
+    ]
+  },
+  "SCAM-E05": {
+    "kind": "answer",
+    "title": "有些 QQ 邮件为什么要跳到另一个页面查看（页面标题意译）",
+    "titleEn": "Why do some QQ messages ask the recipient to open another page?",
+    "author": "乐正清波",
+    "editedOn": "2024-06-11",
+    "url": "https://www.zhihu.com/en/answer/3526449887",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主提醒，要求到外部页面查看邮件内容的链接需要核实。规则另要求有明确的邮箱凭证请求。",
+    "summaryEn": "The answer flags unsolicited links to a separate page for examining a message as a signal worth checking.",
+    "ruleIds": [
+      "SCAM-06"
+    ]
+  },
+  "PAY-E07": {
+    "kind": "answer",
+    "title": "哪些国际贸易术语适用于多种运输方式（页面标题意译）",
+    "titleEn": "Which international trade terms apply to different modes of transport?",
+    "author": "北京尚易通",
+    "editedOn": "2023-05-31",
+    "url": "https://www.zhihu.com/en/answer/3052911901",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "回答在讨论寄售协议时提到应约定商品范围和双方责任。用于补充核对转售后付款安排。",
+    "summaryEn": "The answer discusses defining the scope of goods and the parties’ responsibilities in a consignment agreement.",
+    "ruleIds": [
+      "PAY-08"
+    ]
+  },
+  "LC-E02": {
+    "kind": "answer",
+    "title": "使用信用证结算有哪些流程，什么是即期信用证（页面标题意译）",
+    "titleEn": "How does a letter of credit work and what is a sight credit?",
+    "author": "进贸通notsion",
+    "editedOn": "2022-04-09",
+    "url": "https://www.zhihu.com/en/answer/2430482992",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "回答说明信用证申请会涉及单据、交单期限和有效期，并讨论在装运前确认信用证的安排。",
+    "summaryEn": "The answer discusses agreeing on the credit documents, presentation period and timing relative to shipment.",
+    "ruleIds": [
+      "LC-03"
+    ]
+  },
+  "PORT-E06": {
+    "kind": "answer",
+    "title": "指定货代的车辆延误后，改船的额外费用由谁承担（页面标题意译）",
+    "titleEn": "What happens to extra costs after a designated freight forwarder misses the cut-off?",
+    "author": "财保网",
+    "editedOn": "2024-09-26",
+    "url": "https://www.zhihu.com/en/answer/3643572882",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主从货代和报关协作角度分析某次截关前延误的费用分担。实际分工需核对各方的约定。",
+    "summaryEn": "The answer analyzes a case involving a missed cut-off and discusses checking the parties’ arrangements.",
+    "ruleIds": [
+      "PORT-01"
+    ]
+  },
+  "CERT-E07": {
+    "kind": "answer",
+    "title": "ISO 9001 认证能授权给合作公司使用吗（页面标题意译）",
+    "titleEn": "Can a partner company use another company’s ISO 9001 certificate?",
+    "author": "果匠",
+    "editedOn": "2021-09-07",
+    "url": "https://www.zhihu.com/en/answer/2107886138",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-01",
+    "publication": "pending",
+    "summary": "答主指出 ISO 9001 面向取得证书的组织管理体系，并区分管理体系认证与产品认证。",
+    "summaryEn": "The answer identifies ISO 9001 as certification of the holder’s management system and distinguishes it from product certification.",
+    "ruleIds": [
+      "CERT-04"
+    ]
+  }
+}

@@ -1,0 +1,221 @@
+[
+  {
+    "id": "PORT-01",
+    "dimension": "目的国及港口",
+    "field": "贸易术语",
+    "reason": "FOB 下使用买方指定的货代，需要核实货代、费用和货物放行条件。",
+    "reasonEn": "Under FOB, a buyer-nominated forwarder calls for checking fees, forwarding details, and cargo release terms.",
+    "action": "在确认运输前核对货代主体、费用和提单放行条件。",
+    "actionEn": "Verify the forwarder, its fees and the terms for releasing the shipment before confirming transport.",
+    "questions": {
+      "zh": "请提供货代公司全称、费用明细和凭何单据放货，以便我们核对运输安排。",
+      "en": "Please provide the forwarder’s legal name, fee schedule and documents required for cargo release.",
+      "es": "Por favor, envíe el nombre legal del agente de carga, el detalle de los cargos y los documentos para la entrega.",
+      "fr": "Merci de communiquer la raison sociale du transitaire, le détail des frais et les documents nécessaires pour la livraison.",
+      "pt": "Por favor, envie a razão social do agente de carga, a lista de taxas e os documentos necessários para liberar a entrega."
+    },
+    "level": "yellow",
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "FOB-E01",
+      "PORT-E05",
+      "PORT-E06"
+    ],
+    "signalDescription": "FOB 下明确要求使用买方指定的货代",
+    "weight": 1,
+    "context": [
+      "\\bFOB\\b"
+    ],
+    "pattern": "\\b(?:please use|you must use|we (?:will |shall )?(?:appoint|nominate|designate)|we (?:have )?(?:appointed|nominated|designated))\\s+(?:only\\s+)?(?:our (?:own |nominated |designated )?(?:freight )?forwarder|(?:an?|the) (?:freight )?forwarder)\\b|(?:请使用|须使用|必须使用)(?:我方|买方)(?:指定的?)?货代|(?:我方|买方)(?:已|将)?指定(?:的)?货代"
+  },
+  {
+    "id": "PORT-02",
+    "dimension": "目的国及港口",
+    "field": "贸易术语",
+    "signalDescription": "采用 DDP，但邮件明确未确认进口申报主体",
+    "context": [
+      "\\bDDP\\b"
+    ],
+    "pattern": "\\b(?:no importer of record has been (?:confirmed|appointed)|the importer of record (?:is|has) not (?:yet )?(?:confirmed|been appointed)|the importer of record remains unconfirmed)\\b|\\b(?:importador registrado sigue sin confirmar|importateur officiel reste à confirmer|importador responsável ainda não foi confirmado)\\b|(?:进口申报主体|进口商|进口清关主体)(?:尚未|还没|仍未)(?:确认|确定|指定)",
+    "reason": "采用 DDP 时，明确进口主体有助于核对清关安排及费用分工。",
+    "reasonEn": "The DDP request leaves the importer of record unconfirmed. Confirm the clearance arrangements and cost allocation.",
+    "action": "请货代或目的地报关服务商核对进口主体、办理条件及费用分工。",
+    "actionEn": "Ask the freight forwarder or customs broker to review who can act as importer and how clearance costs will be allocated.",
+    "questions": {
+      "zh": "请确认谁作为进口申报主体，以及拟由哪方办理清关并承担相关费用？",
+      "en": "Could you confirm the importer of record, who will arrange customs clearance, and who covers the related costs?",
+      "es": "¿Puede confirmar quién será el importador registrado, quién gestionará el despacho y quién cubrirá los gastos?",
+      "fr": "Pouvez-vous confirmer l’importateur officiel, la partie qui effectuera le dédouanement et celle qui couvrira les frais ?",
+      "pt": "Pode confirmar quem será o importador responsável, quem cuidará do desembaraço e quem arcará com os custos?"
+    },
+    "evidenceIds": [
+      "PORT-E01"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending"
+  },
+  {
+    "id": "PORT-03",
+    "dimension": "目的国及港口",
+    "field": "目的港",
+    "signalDescription": "明确标记的目的国与最终卸货港所在国家不同",
+    "context": [
+      "\\b(?:final )?destination country\\s*[:=]\\s*[^,，.\\n。!?;；]{2,35}|(?:最终)?目的国(?:家)?\\s*[:：]\\s*[^,，.\\n。!?;；]{2,20}"
+    ],
+    "pattern": "\\bfinal (?:port of discharge|destination port)\\s*[:=]\\s*[^,，.\\n。!?;；]{2,35}|最终(?:卸货港|目的港)\\s*[:：]\\s*[^,，.\\n。!?;；]{2,20}",
+    "portCountries": {
+      "Hamburg": "Germany",
+      "Rotterdam": "Netherlands",
+      "Los Angeles": "United States",
+      "Long Beach": "United States",
+      "New York": "United States",
+      "Sydney": "Australia",
+      "Manila": "Philippines",
+      "Jebel Ali": "United Arab Emirates",
+      "Dubai": "United Arab Emirates",
+      "Felixstowe": "United Kingdom"
+    },
+    "reason": "明确标记的目的国和最终卸货港涉及不同国家，需要确认是否另有转运或内陆交付。",
+    "reasonEn": "The stated destination country differs from the country of the final discharge port. Confirm whether there is onward transport.",
+    "action": "核对真实运输路径、最终交付地与报价所用地点。",
+    "actionEn": "Confirm the transport route, final delivery point and named location for the quote.",
+    "evidenceIds": [
+      "PORT-E02"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请确认最终交付地址、卸货港以及是否有转运或后续内陆运输。",
+      "en": "Could you confirm the final delivery address, discharge port, and whether transshipment or onward inland transport is planned?",
+      "es": "¿Puede confirmar la dirección final, el puerto de descarga y si habrá transbordo o transporte terrestre posterior?",
+      "fr": "Pouvez-vous confirmer l’adresse finale, le port de déchargement et tout transbordement ou transport terrestre prévu ?",
+      "pt": "Pode confirmar o endereço final, o porto de descarga e se haverá transbordo ou transporte terrestre posterior?"
+    }
+  },
+  {
+    "id": "PORT-04",
+    "dimension": "目的国及港口",
+    "field": "目的港",
+    "signalDescription": "货物已启运或已签发提单，买方要求更改卸货港",
+    "context": [
+      "\\b(?:the (?:vessel|ship|shipment) has (?:already )?(?:sailed|departed)|the (?:ocean )?bill of lading (?:has already been|has been|was) issued|the cargo is (?:already )?in transit|el buque ya zarpó|le navire a déjà quitté le port|o navio já partiu)(?!\\p{L})|(?:船已开|船舶已开航|已启运|货物已在途中|提单(?:已经|已)签发)"
+    ],
+    "pattern": "\\b(?:change|switch|amend) the (?:destination port|port of discharge) (?:from|to)\\b|\\b(?:cambie el puerto de descarga a|modifiez le port de déchargement vers|mude o porto de descarga para)\\b|(?:请|要求)(?:把|将)?(?:原|已确认的)?(?:目的港|卸货港)(?:改为|改到|变更为)",
+    "reason": "运输启动后要求改港，需要核对变更申请、费用和运输单据。",
+    "reasonEn": "A requested port change after departure or bill issuance may require carrier approval and updated documents.",
+    "action": "联系承运人确认可以申请变更的主体、截止时间、费用及单据处理。",
+    "actionEn": "Ask the carrier who may request the change, the deadline, the charges and the document process.",
+    "evidenceIds": [
+      "PORT-E03"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请确认新卸货港、变更授权联系人，以及承运人是否已经接受变更申请。",
+      "en": "Could you confirm the new discharge port, the authorized contact, and whether the carrier has accepted the request?",
+      "es": "¿Puede confirmar el puerto nuevo, el contacto autorizado y si el transportista ha aceptado la modificación?",
+      "fr": "Pouvez-vous confirmer le nouveau port, le contact habilité et si le transporteur a accepté la modification ?",
+      "pt": "Pode confirmar o novo porto, o contato autorizado e se a transportadora aceitou a alteração?"
+    }
+  },
+  {
+    "id": "PORT-05",
+    "dimension": "目的国及港口",
+    "field": "异常信号",
+    "signalDescription": "尾款明确未付，且被要求立即或提前在无原始提单时放货",
+    "context": [
+      "\\b(?:(?:the |our )?(?:balance|final payment) (?:is|remains) (?:still )?(?:unpaid|outstanding|not yet paid)|el saldo sigue pendiente|le solde reste impayé|o saldo continua pendente)(?!\\p{L})|尾款(?:尚未|还未|仍未)(?:到账|支付|收到)"
+    ],
+    "pattern": "\\b(?:release (?:the )?(?:goods|cargo) (?:now |immediately )?without (?:the )?original (?:bill of lading|B/L)\\s*(?:now|immediately|before (?:receiving (?:the )?|we pay (?:the )?)(?:balance|final payment))|release (?:the )?(?:goods|cargo) (?:now|immediately) without (?:the )?original (?:bill of lading|B/L))\\b|\\b(?:libere la mercancía ahora sin el conocimiento de embarque original|libérez la marchandise maintenant sans le connaissement original|libere a carga agora sem o conhecimento de embarque original)\\b|(?:请|要求)(?:立即|先)(?:无正本提单|无正本提单情况下|不凭正本提单)(?:放货|交货)",
+    "reason": "要求放货时尾款仍未付，需要同时核对实际到账、单据和授权。",
+    "reasonEn": "The buyer asks for immediate release without the original bill of lading while the balance is unpaid.",
+    "action": "放货前从银行、承运人和已知业务联系人分别核对到账、提单状态与放货授权。",
+    "actionEn": "Before authorizing release, confirm the payment, bill of lading status, and release authority with the relevant parties.",
+    "questions": {
+      "zh": "请确认尾款预计到账时间、提单状态，以及您提议的放货凭证。",
+      "en": "Could you confirm when the balance will arrive, the status of the bill of lading, and the documents proposed for cargo release?",
+      "es": "¿Puede confirmar cuándo se abonará el saldo, el estado del conocimiento de embarque y los documentos propuestos para la entrega?",
+      "fr": "Pouvez-vous confirmer la date prévue du règlement du solde, l’état du connaissement et les documents proposés pour la livraison ?",
+      "pt": "Pode confirmar quando o saldo será recebido, a situação do conhecimento de embarque e os documentos propostos para liberar a carga?"
+    },
+    "evidenceIds": [
+      "FOB-E01"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending"
+  },
+  {
+    "id": "PORT-06",
+    "dimension": "目的国及港口",
+    "field": "异常信号",
+    "signalDescription": "写明转运港与最终目的地，同时要求运输单据省略或隐藏最终去向",
+    "context": [
+      "\\b(?:transshipment port|port of transshipment)\\s*[:=]\\s*[\\p{L}\\d][^,，.!?;。；\\n]{1,36}|(?:转运港|中转港)\\s*[:：]\\s*[\\p{L}\\d][^,，.!?;。；\\n]{1,22}",
+      "\\b(?:final destination|final place of delivery)\\s*[:=]\\s*[\\p{L}\\d][^,，.!?;。；\\n]{1,36}|(?:最终目的地|最终交付地)\\s*[:：]\\s*[\\p{L}\\d][^,，.!?;。；\\n]{1,22}"
+    ],
+    "pattern": "\\b(?:omit|remove|hide) (?:the )?final (?:destination|place of delivery) (?:from|on) (?:the )?(?:bill of lading|shipping documents|transport documents)\\b|\\b(?:omita el destino final del conocimiento de embarque|omettez la destination finale du connaissement|omita o destino final do conhecimento de embarque)\\b|(?:请|要求)(?:在|从)(?:提单|运输单据)(?:上|中)?(?:省略|隐去|隐藏|删除)(?:真实)?(?:最终目的地|最终交付地)",
+    "reason": "询盘列明最终去向但要求在运输文件里省略，需要核对承运人要求、路线和相关单据。",
+    "reasonEn": "The inquiry states a final destination but requests its omission from transport documents. Verify the route and document requirements.",
+    "action": "把拟定路线和单据要求交承运人及合规人员核对，再决定如何处理。",
+    "actionEn": "Confirm the proposed route and documents with the carrier and compliance team before proceeding.",
+    "evidenceIds": [
+      "PORT-E04"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请确认转运港、最终交付地及承运人需要的运输单据。",
+      "en": "Please confirm the transshipment port, final delivery point, and transport documents requested by the carrier.",
+      "es": "Por favor, confirme el puerto de transbordo, el destino final y los documentos de transporte que solicita el transportista.",
+      "fr": "Merci de confirmer le port de transbordement, le lieu de livraison finale et les documents demandés par le transporteur.",
+      "pt": "Por favor, confirme o porto de transbordo, o destino final e os documentos solicitados pela transportadora."
+    }
+  },
+  {
+    "id": "PORT-07",
+    "dimension": "目的国及港口",
+    "field": "贸易术语",
+    "signalDescription": "明确采用 CIF 同时要求排除货运保险",
+    "context": [
+      "\\bCIF\\b"
+    ],
+    "sameClause": true,
+    "pattern": "\\b(?:(?:without|excluding|cancel(?: the)?|omit(?: the)?) (?:any |marine |cargo |freight )?insurance|(?:sin seguro de carga|sans assurance de transport|sem seguro de carga))\\b|(?:不要投保|无需投保|取消(?:货运|海运)保险|不含(?:货运|海运)保险)",
+    "reason": "询盘将 CIF 与排除货运保险并列，需核对最终采用的术语和承保安排。",
+    "reasonEn": "The inquiry combines CIF with a request to omit cargo insurance. Confirm the intended term and insurance arrangements.",
+    "action": "核对双方所用的贸易术语版本、目的港与保险安排，再确认报价口径。",
+    "actionEn": "Confirm the Incoterms version, destination port and insurance arrangements before quoting.",
+    "questions": {
+      "zh": "请确认希望采用哪个贸易术语、目的港和货运保险安排。",
+      "en": "Could you confirm the intended trade term, destination port, and cargo insurance arrangements?",
+      "es": "¿Puede confirmar el término comercial, el puerto de destino y las condiciones del seguro de carga?",
+      "fr": "Pouvez-vous confirmer le terme commercial, le port de destination et les modalités d’assurance du transport ?",
+      "pt": "Pode confirmar o termo comercial, o porto de destino e as condições do seguro de carga?"
+    },
+    "evidenceIds": [
+      "PORT-E01"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending"
+  }
+]

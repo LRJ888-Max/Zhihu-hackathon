@@ -1,0 +1,1 @@
+{"name":"kanshan-f11-preview","private":true,"type":"module","scripts":{"dev":"vite --host 127.0.0.1 --port 8767","build":"vite build"},"dependencies":{"react":"^19.0.0","react-dom":"^19.0.0","tailwindcss":"^4.0.0","@tailwindcss/vite":"^4.0.0","@vitejs/plugin-react":"^4.4.0","vite":"^6.3.0"}}

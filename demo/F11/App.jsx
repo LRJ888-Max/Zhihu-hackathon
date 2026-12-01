@@ -1,0 +1,528 @@
+import {useEffect, useRef, useState} from 'react';
+import Mailbox from '../F15/Mailbox.jsx';
+import {prepareInquiry, restorePastedLineBreaks} from '../F1/clean.js';
+import {fieldValues} from '../F2/extract.js';
+import {extractModelDetails, modelRequest, selectModelDrafts} from '../F2/model-client.js';
+import {grade} from '../F5/grade.js';
+import {draft} from '../F6/draft.js';
+import {allowed, draftIssue} from '../F7/guard.js';
+import {inquiryLanguage} from '../F6/language.js';
+import {describeField, interfaceCopy, localTerm} from './locale.js';
+import {recommend} from '../F8/experts.js';
+import {buyerDomain, checkBusinessDomain, compareBuyerDomains, domainSignal, unreachableSignal} from '../F13/domain.js';
+import {readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
+import inquirySamples from '../F12/multilingual-inquiries.json';
+
+function TradeGlobe() {
+  const canvas = useRef(null);
+  useEffect(() => {
+    const ctx = canvas.current.getContext('2d');
+    if (!ctx) return;
+    const cx = 200, cy = 132, radius = 105;
+    ctx.clearRect(0, 0, 400, 264);
+    ctx.fillStyle = '#bbd2bd';
+    for (let y = -104; y <= 104; y += 3) {
+      for (let x = -104; x <= 104; x += 3) {
+        const nx = x / radius, ny = y / radius;
+        if (nx * nx + ny * ny >= 1) continue;
+        const nz = Math.sqrt(1 - nx * nx - ny * ny);
+        const longitude = Math.atan2(nx, nz);
+        const latitude = Math.asin(ny);
+        const tracks = Math.abs(Math.sin(longitude * 9)) < .14 || Math.abs(Math.sin(latitude * 10)) < .16;
+        const land = Math.sin(longitude * 8 + latitude * 5) + Math.cos(latitude * 12 - longitude * 4) > .48;
+        const shade = Math.max(.12, .73 - .44 * (nx - ny + nz));
+        ctx.beginPath();
+        ctx.arc(cx + x, cy + y, tracks ? 1.16 : Math.min(1.38, shade + (land ? .65 : .05)), 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
+    ctx.strokeStyle = '#d3bd8e';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 171, 35, -.32, 0, 2 * Math.PI);
+    ctx.stroke();
+    for (const [x,y] of [[38,171],[151,175],[310,110]]) {
+      ctx.fillStyle = '#203c32';
+      ctx.fillRect(x - 4, y - 4, 8, 8);
+      ctx.strokeRect(x - 4, y - 4, 8, 8);
+    }
+  }, []);
+  return <figure className="desk-globe" aria-hidden="true">
+    <canvas ref={canvas} width="400" height="264" className="block w-full" />
+  </figure>;
+}
+
+
+const prepaid = {
+  id:'RFQ-01', title:'标准预付询盘', type:'付款', preview:'PREPAY',
+  text:'This is our first order with you. We need 5,000 pcs, FOB Ningbo. Payment before shipment.',
+  zh:'这是我们首次合作。拟采购 5,000 件，FOB 宁波，发货前付款。'
+};
+const cases = [
+  prepaid,
+  {
+    ...prepaid, id:'RFQ-02', title:'货到后 60 天付款', type:'账期', preview:'NET 60',
+    text:prepaid.text.replace('Payment before shipment.','We request 60-day payment terms after delivery.'),
+    zh:prepaid.zh.replace('发货前付款','到货后 60 天付款')
+  },
+  {id:'RFQ-03', title:'付款条件待补充', type:'缺失信息', preview:'RFQ', text:'We need 800 pieces. Please send your FOB quotation.', zh:'我们需要采购 800 件，请提供 FOB 报价。'}
+];
+const filters = ['全部', '付款', '账期', '缺失信息', '已收藏'];
+const sampleLanguages = {zh:'中文', en:'English', es:'Español', fr:'Français', pt:'Português'};
+const multilingualCases = inquirySamples.map(({id,subject,language,text,expected})=>({
+  id, title:subject, language, text, preview:sampleLanguages[language],
+  keywords:[expected.payment,expected.trade,expected.country].filter(Boolean)
+}));
+const searchKey = text=>text.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
+const frame = 'desk-card';
+const button = 'desk-button';
+
+function EvidenceCard({entry, t, localized}) {
+  return <div className="mt-2 rounded-md border border-neutral-200 bg-neutral-50 p-2">
+    <p className="text-xs text-neutral-600">{t.zhihu} · {entry.author} · {t.edited} {entry.editedOn}</p>
+    <a className="mt-1 block underline" href={entry.url} target="_blank" rel="noreferrer">{localized(entry,'title')}</a>
+    <p className="mt-1 text-xs text-neutral-700">{localized(entry,'summary')}</p>
+  </div>;
+}
+
+export default function App() {
+  const [locale, setLocale] = useState('zh');
+  const t = interfaceCopy(locale);
+  const [inquiry, setInquiry] = useState('');
+  const [mailSource, setMailSource] = useState(null);
+  const [knownBuyerDomain, setKnownBuyerDomain] = useState('');
+  const [review, setAnalysis] = useState(null);
+  const [lang, setLang] = useState('en');
+  const [version, setVersion] = useState(0);
+  const [draftEdits, setDraftEdits] = useState({});
+  const [draftBuffer, setDraftBuffer] = useState(null);
+  const [draftError, setDraftError] = useState(null);
+  const [message, setMessage] = useState('');
+  const [validation, setValidation] = useState('');
+  const [receipts, setReceipts] = useState({});
+  const [query, setQuery] = useState('');
+  const [sampleScope, setSampleScope] = useState('quick');
+  const [filter, setFilter] = useState('全部');
+  const [saved, setSaved] = useState([]);
+  const input = useRef(null);
+  const results = useRef(null);
+
+  useEffect(() => {
+    document.documentElement.lang = locale==='en' ? 'en' : 'zh-CN';
+    document.title = t.title+' · '+t.brand;
+  }, [locale, t.title, t.brand]);
+
+  const analysis = review?.details ? review : null;
+  const reviewing = review?.modelStatus === 'modelChecking';
+  const domain = analysis?.domain;
+  const reviewId = review?.id;
+  const modelInput = review?.modelInput;
+  useEffect(()=>{
+    if (!modelInput) return;
+    const controller = new AbortController();
+    const request = modelRequest(controller.signal);
+    const apply = update=>{
+      if (controller.signal.aborted) return;
+      setAnalysis(previous=>previous?.id===reviewId ? {...previous,...update} : previous);
+    };
+    async function enrich() {
+      const extraction = await extractModelDetails(modelInput.text,request).catch(()=>null);
+      if (controller.signal.aborted) return;
+      if (!extraction) {
+        apply({modelStatus:'modelFailed'});
+        return;
+      }
+      const fields = fieldValues(extraction.details);
+      const risk = grade(fields,modelInput.signals,modelInput.text,modelInput.domainComparison);
+      apply({details:extraction.details, fields, ...risk, modelStatus:'modelReady'});
+      if (extraction.attempts===1) {
+        const modelDrafts = await selectModelDrafts(fields,risk.hits,modelInput.language,request).catch(()=>({}));
+        apply({modelDrafts});
+      }
+    }
+    enrich();
+    return ()=>controller.abort();
+  },[modelInput,reviewId]);
+  useEffect(() => {
+    if (!domain) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]);
+    async function check() {
+      let status;
+      try {
+        status = await checkBusinessDomain(domain, signal);
+      } catch {
+        status = 'unknown';
+      }
+      if (controller.signal.aborted) return;
+      setAnalysis(previous => {
+        if (previous?.id !== reviewId) return previous;
+        if (status !== 'unreachable') return {...previous, domainStatus:status};
+        return {...previous, domainStatus:status, level:previous.level==='red' ? 'red' : 'yellow',
+          hits:[...previous.hits,unreachableSignal(domain)]};
+      });
+    }
+    check();
+    return () => controller.abort();
+  }, [domain, reviewId]);
+
+  const quickScope = sampleScope === 'quick';
+  const search = searchKey(query.trim());
+  const visible = (quickScope ? cases : multilingualCases).filter(item =>
+    (quickScope || sampleScope === 'all' || sampleScope === item.language) &&
+    (filter === '全部' || (filter === '已收藏' ? saved.includes(item.id) : filter === item.type)) &&
+    [item.id, item.title, item.preview, item.type, localTerm(item.title,'en'), localTerm(item.type,'en'), ...(item.keywords ?? [])]
+      .some(value => typeof value === 'string' && searchKey(value).includes(search))
+  );
+
+  const fields = analysis ? Object.entries(analysis.details) : [];
+  const completeness = analysis && t[analysis.completeness >= 4 ? 'complete' : analysis.completeness >= 2 ? 'partial' : 'incomplete'];
+  const confirmations = analysis && (locale==='en' ? analysis.needsConfirmationEn : analysis.needsConfirmation);
+  const localized = (record,key) => locale==='en' ? record[key+'En'] ?? record[key] : record[key];
+  const experts = analysis ? recommend(analysis.hits) : [];
+  const modelDraft = version===0 ? analysis?.modelDrafts?.[lang] : null;
+  const editedDraft = draftEdits[lang];
+  const editingDraft = draftBuffer !== null;
+  const candidate = analysis ? editedDraft ?? modelDraft ?? draft(analysis.fields, analysis.hits, lang, version) : null;
+  const draftText = !editingDraft && candidate && allowed(candidate, lang) ? candidate : null;
+
+  function applyDraftEdit() {
+    const text = draftBuffer.trim();
+    const issue = draftIssue(text,lang);
+    if (issue) {
+      setDraftError(issue);
+      return;
+    }
+    setDraftEdits(previous=>({...previous,[lang]:text}));
+    setDraftBuffer(null);
+    setDraftError(null);
+    setMessage('draftApplied');
+  }
+
+  function restoreDraft() {
+    setDraftEdits(previous=>{
+      const next = {...previous};
+      delete next[lang];
+      return next;
+    });
+    setMessage('draftRestored');
+  }
+
+  function edit(text) {
+    setInquiry(text);
+    setMailSource(null);
+    setAnalysis(null);
+    setValidation('');
+    setMessage('');
+  }
+
+  function loadCase(item) {
+    setKnownBuyerDomain('');
+    edit(locale==='zh' && item.zh ? item.zh : item.text);
+    input.current.focus();
+  }
+
+  function analyze(event) {
+    event.preventDefault();
+    if (reviewing || analysis) return;
+    const text = restorePastedLineBreaks(inquiry);
+    if (text !== inquiry) setInquiry(text);
+    analyzeText(text,knownBuyerDomain,mailSource);
+  }
+
+  function analyzeText(text, knownDomain, source) {
+    const {text:cleaned, domainSource, buyerContact} = prepareInquiry(text,source?.from);
+    if (cleaned.length < 20) {
+      setValidation('short');
+      input.current.focus();
+      return;
+    }
+    const language = inquiryLanguage(cleaned) ?? locale;
+    setLang(language);
+    const signals = domainSignal(domainSource);
+    const businessDomain = signals.length ? undefined : buyerDomain(domainSource);
+    const domainComparison = compareBuyerDomains(buyerDomain(domainSource),knownDomain);
+    setAnalysis({id:crypto.randomUUID(), source, buyerContact, domain:businessDomain, domainStatus:businessDomain ? 'checking' : null,
+      modelInput:{text:cleaned,signals,domainComparison,language}, modelStatus:'modelChecking'});
+    setVersion(0);
+    setDraftEdits({});
+    setDraftBuffer(null);
+    setDraftError(null);
+    setReceipts({});
+    setValidation('');
+    setMessage('');
+    if (matchMedia('(max-width: 767px)').matches) {
+      results.current.focus({preventScroll:true});
+      results.current.scrollIntoView({block:'start'});
+    }
+  }
+
+  function chooseMail(item) {
+    setKnownBuyerDomain('');
+    edit(item.body);
+    setMailSource(item);
+    analyzeText(item.body,'',item);
+  }
+
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage('copied');
+    } catch {
+      setMessage('clipboardError');
+    }
+  }
+
+  function feedback(ruleId) {
+    try {
+      const receipt = receipts[ruleId];
+      if (receipt) {
+        undoFeedback(receipt);
+        setReceipts({...receipts, [ruleId]:null});
+        setMessage('undone');
+      } else {
+        setReceipts({...receipts, [ruleId]:recordFeedback(ruleId,analysis.id)});
+        setMessage('reported');
+      }
+    } catch {
+      setMessage('reportError');
+    }
+  }
+
+  function exportFeedback() {
+    try {
+      const entries = readFeedback();
+      if (!entries.length) {
+        setMessage('noReports');
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([JSON.stringify(entries, null, 2)], {type:'application/json'}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'kanshan-feedback.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setMessage('exported');
+    } catch {
+      setMessage('exportError');
+    }
+  }
+
+  return (
+    <main className="desk">
+      <div className="desk-shell">
+        <header className="desk-header">
+          <div className="desk-brand"><span className="desk-brand-mark" aria-hidden="true" />{t.brand}</div>
+          <label>
+            <span className="sr-only">{t.language}</span>
+            <select value={locale} onChange={event=>setLocale(event.target.value)} className="desk-button desk-select">
+              <option value="zh" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option>
+            </select>
+          </label>
+        </header>
+        <section className="desk-intro">
+          <div>
+            <h1>{t.title}</h1>
+            <p>{t.description}</p>
+          </div>
+          <TradeGlobe />
+        </section>
+        <div className="desk-workspace">
+          <form className={frame+' desk-intake'} onSubmit={analyze}>
+            <div className="desk-intake-heading">
+              <label htmlFor="inquiry">{t.inquiry}</label>
+              <span className="desk-counter">{inquiry.length} / 5000</span>
+            </div>
+            <textarea id="inquiry" ref={input} rows={5} maxLength={5000} value={inquiry}
+              onChange={event=>edit(event.target.value)} placeholder={t.placeholder}
+              aria-invalid={Boolean(validation)} aria-describedby={validation ? 'inquiry-error' : undefined}
+              className="desk-input desk-inquiry" />
+            <details className="desk-domain">
+              <summary className="w-fit cursor-pointer py-2">{t.buyerDomainOptions}</summary>
+              <label className="flex max-w-sm flex-col gap-1.5">
+                {t.knownBuyerDomain}
+                <input value={knownBuyerDomain} maxLength={253} autoCapitalize="none" spellCheck={false} placeholder="example.com"
+                  className="desk-input"
+                  onChange={event=>{setKnownBuyerDomain(event.target.value);setAnalysis(null);setValidation('');setMessage('');}} />
+              </label>
+            </details>
+            <div className="desk-actions">
+              <button className={button+' desk-primary'} type="submit" disabled={reviewing}>{reviewing ? t.reviewing : t.run}</button>
+              <button className={button} type="button" onClick={()=>loadCase(cases[0])}>{t.load}</button>
+            </div>
+            {validation && <p id="inquiry-error" role="alert" className="mt-2 text-sm text-red-700">{validation && t[validation]}</p>}
+          </form>
+          <aside className="desk-sources" aria-label={t.sources}>
+            <Mailbox onChoose={chooseMail} draftSource={analysis?.source} draft={draftText} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
+            <details className={frame+' desk-library'}>
+              <summary>{t.cases}</summary>
+              <div className="desk-library-content">
+                <label className="grid gap-1 text-sm mb-3">
+                  {t.sampleScope}
+                  <select className="desk-input" value={sampleScope} onChange={event=>{
+                    setSampleScope(event.target.value);
+                    setFilter('全部');
+                  }}>
+                    <option value="quick">{t.quickCases}</option>
+                    <optgroup label={t.multilingualSamples}>
+                      <option value="all">{t.allLanguages} · {multilingualCases.length}</option>
+                      {Object.entries(sampleLanguages).map(([code,label])=><option key={code} value={code}>{label}</option>)}
+                    </optgroup>
+                  </select>
+                </label>
+                <label className="grid gap-1 text-sm">
+                  {t.search}
+                  <input type="search" value={query} onChange={event=>setQuery(event.target.value)}
+                    placeholder={t.searchPlaceholder} className="desk-input" />
+                </label>
+                <div className="desk-filters" role="group" aria-label={t.filters}>
+                  {(quickScope ? filters : ['全部','已收藏']).map(label=><button key={label} aria-pressed={label===filter} onClick={()=>setFilter(label)}
+                    className={button}>{localTerm(label,locale)}</button>)}
+                </div>
+                {quickScope && <p className="mb-2 text-xs text-neutral-600">{t.quickPair}</p>}
+                <div className={'desk-example-list'+(quickScope ? '' : ' desk-example-scroll')}>
+                  {visible.map(item=><article key={item.id} className="desk-example">
+                    <button className="desk-example-load" onClick={()=>loadCase(item)}>
+                      <span className="font-mono text-xs">{item.id} · {item.preview}</span>
+                      <strong>{localTerm(item.title,locale)}</strong>
+                    </button>
+                    <button className={button+' desk-save'} aria-label={t.save+' '+localTerm(item.title,locale)} aria-pressed={saved.includes(item.id)}
+                      onClick={()=>setSaved(previous=>previous.includes(item.id)?previous.filter(id=>id!==item.id):[...previous,item.id])}>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill={saved.includes(item.id)?'currentColor':'none'} stroke="currentColor" strokeWidth="1.5"><path d="M6 4h12v16l-6-4-6 4z" /></svg>
+                    </button>
+                  </article>)}
+                </div>
+                {!visible.length && <p className="py-2 text-sm text-neutral-600">{t.noCases}</p>}
+              </div>
+            </details>
+          </aside>
+        </div>
+
+        <section ref={results} tabIndex={-1} aria-label={t.results} className="desk-results">
+          <div className="desk-results-heading">
+            <div>
+              <h2>{t.results}</h2>
+              {analysis && <div className="desk-completeness">
+                <span aria-hidden="true" className="desk-completeness-meter">
+                  {Array.from({length:5},(_,index)=><i key={index} data-filled={index<analysis.completeness} />)}
+                </span>
+                <span>{completeness} · {analysis.completeness}/5</span>
+              </div>}
+            </div>
+            <button className={button} disabled={!analysis} onClick={()=>copy([
+              t[analysis.level], completeness+' · '+analysis.completeness+'/5',
+              ...fields.map(([name,detail])=>localTerm(name,locale)+': '+describeField(name,detail,locale,t)),
+              ...confirmations, ...analysis.hits.map(hit=>hit.signal+': '+localized(hit,'reason'))
+            ].join('\n'))}>{t.summary}</button>
+          </div>
+          {review && !analysis && <p role={reviewing ? 'status' : 'alert'} className="desk-review-status" data-state={reviewing ? 'loading' : 'error'}>{t[review.modelStatus]}</p>}
+          <div className="desk-results-grid" data-ready={Boolean(analysis)}>
+            <article className={frame+' desk-result desk-risk'}>
+              <h3>{t.risk}</h3>
+              {!analysis && <p className="mt-2 text-sm text-neutral-500">{t.riskEmpty}</p>}
+              {analysis && <>
+                <p className="desk-risk-state" data-level={analysis.level}>{t[analysis.level]}</p>
+                {analysis.domain && analysis.domainStatus !== 'unreachable' && <p className="mt-2 text-xs text-neutral-600" role="status">
+                  {t[analysis.domainStatus]} · {analysis.domain}
+                </p>}
+                {confirmations.map(note=><p key={note} className="mt-2 text-sm text-amber-800">{note}</p>)}
+                {analysis.hits.map(hit => <div key={hit.id} className="desk-risk-hit">
+                  <div className="flex items-start justify-between gap-2">
+                    <strong className="min-w-0 break-words">{hit.signal}</strong>
+                    <span className="desk-risk-tag" data-level={hit.level}>{t[hit.level+'Tag']}</span>
+                  </div>
+                  {hit.context && <p className="mt-1 text-xs text-neutral-600">{t.context}: {hit.context}</p>}
+                  {hit.businessReview==='pending' && <p className="mt-1 text-xs text-amber-800">{t.pending}</p>}
+                  {hit.version && <p className="mt-1 text-xs text-neutral-600">
+                    {hit.id} · {t.version} {hit.version}{hit.effectiveDate && ' · '+t.effective+' '+hit.effectiveDate}
+                  </p>}
+                  <p className="mt-1 text-neutral-700">{localized(hit,'reason')}</p>
+                  {hit.action && <p className="mt-1 text-sm">{t.action}: {localized(hit,'action')}</p>}
+                  {hit.questions && <p className="mt-1 text-sm">{t.ask}: {hit.questions[locale]}</p>}
+                  {hit.evidence ? <EvidenceCard entry={hit.evidence} t={t} localized={localized} />
+                    : <p className="mt-1 text-xs text-neutral-500">{t.noEvidence}</p>}
+                  {hit.evidenceList?.length>1 && <details className="mt-2">
+                    <summary className="w-fit cursor-pointer py-1 text-xs font-medium text-neutral-700">
+                      {t.extraEvidence} ({hit.evidenceList.length-1})
+                    </summary>
+                    {hit.evidenceList.slice(1).map(entry=>
+                      <EvidenceCard key={entry.url} entry={entry} t={t} localized={localized} />
+                    )}
+                  </details>}
+                  <button className={button+' mt-2'} onClick={()=>feedback(hit.id)}>{receipts[hit.id] ? t.undo : t.report}</button>
+                </div>)}
+                {experts.map(expert=><div key={expert.url} className="mt-3 rounded-lg border border-neutral-200 p-3 text-sm">
+                  <p className="font-medium">{expert.name}</p>
+                  <p className="mt-1 text-neutral-600">{localized(expert,'market')}</p>
+                  <p className="mt-1 text-xs text-neutral-500">{locale==='en' ? 'Related answers: '+expert.evidenceCount : '本次关联回答 '+expert.evidenceCount+' 条'}</p>
+                  <a href={expert.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center underline">{locale==='en' ? 'Open expert profile' : '向 TA 提问'}</a>
+                </div>)}
+              </>}
+            </article>
+            <article className={frame+' desk-result desk-parsed'}>
+              <div className="desk-result-heading"><h3>{t.parsed}</h3>{analysis && <span>{t.model}</span>}</div>
+              {!analysis && <p className="mt-2 text-sm text-neutral-500">{t.parsedEmpty}</p>}
+              {analysis && <section className="desk-buyer" aria-labelledby="buyer-contact-heading">
+                <h4 id="buyer-contact-heading" className="text-sm font-semibold">{t.buyerInformation}</h4>
+                {analysis.buyerContact ? <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm">
+                  {analysis.buyerContact.name && <>
+                    <dt className="text-neutral-500">{t.buyerSender}</dt>
+                    <dd className="break-words text-right">{analysis.buyerContact.name}</dd>
+                  </>}
+                  <dt className="text-neutral-500">{t.buyerEmail}</dt>
+                  <dd className="break-all text-right">{analysis.buyerContact.email}</dd>
+                </dl> : <p className="mt-1 text-xs text-neutral-600">{t.buyerInformationEmpty}</p>}
+              </section>}
+              {analysis && <dl className="desk-fields">
+                {fields.map(([name,detail])=><div key={name}>
+                  <dt>{localTerm(name,locale)}</dt><dd data-missing={detail.value===null}>{describeField(name,detail,locale,t)}</dd>
+                </div>)}
+              </dl>}
+            </article>
+            <article className={frame+' desk-result desk-draft'}>
+              <div className="desk-result-heading">
+                <h3>{t.draft}</h3>
+                <select aria-label={t.draftLang} value={lang} onChange={event=>setLang(event.target.value)} disabled={!analysis || editingDraft} className={button+' desk-select'}>
+                  <option value="en">English</option><option value="zh">中文</option>
+                  <option value="es">Español</option><option value="fr">Français</option><option value="pt">Português</option>
+                </select>
+              </div>
+              {!analysis && <p className="mt-2 text-sm text-neutral-500">{t.draftEmpty}</p>}
+              {analysis && editingDraft && <>
+                <label className="mt-3 grid gap-1 text-sm">
+                  {t.draftInput}
+                  <textarea className="desk-input desk-draft-input" autoFocus rows={8} maxLength={10000}
+                    value={draftBuffer} lang={lang==='zh' ? 'zh-CN' : lang}
+                    aria-invalid={Boolean(draftError)} aria-describedby={draftError ? 'draft-edit-error' : undefined}
+                    onChange={event=>{setDraftBuffer(event.target.value);setDraftError(null);}} />
+                </label>
+                {draftError && <p id="draft-edit-error" role="alert" className="mt-2 text-sm text-red-700">{t[draftError]}</p>}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button className={button+' desk-primary'} onClick={applyDraftEdit}>{t.applyDraft}</button>
+                  <button className={button} onClick={()=>{setDraftBuffer(null);setDraftError(null);}}>{t.cancelDraft}</button>
+                </div>
+              </>}
+              {analysis && !editingDraft && <>
+                <div className="desk-draft-sheet">
+                  {draftText && <p className="text-xs text-neutral-600">{editedDraft ? t.draftManual : modelDraft ? t.draftModel : t.draftTemplate}</p>}
+                  <p lang={lang==='zh' ? 'zh-CN' : lang}>{draftText ?? t.blocked}</p>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button className={button+' desk-primary'} disabled={!draftText} onClick={()=>copy(draftText)}>{t.copyDraft}</button>
+                  <button className={button} onClick={()=>{setDraftBuffer(draftText ?? '');setMessage('');}}>{t.editDraft}</button>
+                  {editedDraft ? <button className={button} onClick={restoreDraft}>{t.restoreDraft}</button>
+                    : <button className={button} disabled={version >= 3} onClick={()=>{setVersion(version+1); setMessage('regenerated');}}>{t.regenerate}</button>}
+                </div>
+              </>}
+            </article>
+          </div>
+        </section>
+
+        <div className="desk-footer">
+          <p role="status" className="text-sm text-emerald-800">{message && t[message]}</p>
+          <button className={button+' ml-auto'} onClick={exportFeedback}>{t.export}</button>
+        </div>
+      </div>
+    </main>
+  );
+}

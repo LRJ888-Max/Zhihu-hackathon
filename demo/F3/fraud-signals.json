@@ -1,0 +1,169 @@
+[
+  {
+    "id": "SCAM-01",
+    "dimension": "常见骗局特征",
+    "field": "异常信号",
+    "reason": "对方把寄样安排在确认形式发票之前，需要确认样品数量、费用承担和书面单据。",
+    "reasonEn": "The buyer wants samples before signing the pro forma invoice, leaving the sample terms undocumented.",
+    "action": "先书面确认样品和费用，再决定是否寄样。",
+    "actionEn": "Confirm the sample terms in writing before arranging shipment.",
+    "questions": {
+      "zh": "可否先书面确认样品数量、运费承担和形式发票，再安排寄样？",
+      "en": "Can we confirm the sample quantity, shipping charges and pro forma invoice before dispatching samples?",
+      "es": "¿Podemos confirmar por escrito la cantidad de muestras, el envío y la factura proforma antes de enviarlas?",
+      "fr": "Pouvons-nous confirmer par écrit la quantité d’échantillons, les frais de livraison et la facture pro forma avant leur envoi ?",
+      "pt": "Podemos confirmar por escrito a quantidade de amostras, os encargos de envio e a fatura pro forma antes do despacho?"
+    },
+    "evidenceIds": [
+      "SCAM-E01"
+    ],
+    "level": "yellow",
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "signalDescription": "明确要求先寄样品再签形式发票",
+    "weight": 1,
+    "context": [],
+    "pattern": "\\b(?:send|ship)\\s+(?:us\\s+)?(?:\\d[\\d,]*\\s+)?(?:free\\s+)?samples?\\s+before\\s+(?:we|the buyer)\\s+sign(?:s)?\\s+(?:the\\s+)?(?:pro\\s*forma invoice|PI)\\b|(?:先寄|先发)[^，。；\\n]{0,12}样品[^。；\\n]{0,12}(?:再签|之后再签)(?:形式发票|PI)"
+  },
+  {
+    "id": "SCAM-02",
+    "dimension": "常见骗局特征",
+    "field": "异常信号",
+    "signalDescription": "明确要求用新账户替换已确认的收款银行资料",
+    "context": [
+      "\\b(?:previous|old|original|existing|previously confirmed|previously verified) (?:bank account|bank details|payment (?:account|details))\\b|\\b(?:cuenta bancaria anterior|coordonnées bancaires précédentes|dados bancários anteriores)\\b|(?:已确认|已核对|原先|之前)(?:的)?(?:收款账户|收款账号|银行账户|银行账号)"
+    ],
+    "pattern": "\\b(?:replace (?:the |our )?(?:(?:previous|old|original|existing|previously confirmed|previously verified) )?(?:bank account|bank details|payment account) (?:with|by) (?:the |our |a )?new (?:account|bank details)|(?:send|make|redirect) (?:the |your )?payment to (?:the |our |a )?new (?:bank )?account instead|use (?:the |our |a )?new (?:bank )?account (?:for payment )?instead)\\b|\\b(?:utilice la nueva cuenta bancaria para el pago|utilisez le nouveau compte bancaire pour le paiement|use a nova conta bancária para o pagamento)\\b|(?:请|要求)(?:将|把)(?:已确认|已核对|原先|之前)(?:的)?(?:收款账户|收款账号|银行账户|银行账号)(?:改为|换成|替换为)(?:新的|新)(?:收款|银行)?(?:账户|账号)",
+    "reason": "邮件要求改用新账户，需通过既有独立渠道确认受益人、账户和变更授权。",
+    "reasonEn": "An email requests a change to established payment details. Confirm the beneficiary and authorization independently.",
+    "action": "用此前已核实的联系方式和财务渠道核对付款指示，确认后再处理。",
+    "actionEn": "Verify the changed payment instructions with a previously confirmed contact and the finance team before acting.",
+    "evidenceIds": [
+      "BUYER-E01"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请确认新的收款主体和账户变更授权，并提供可用既有财务渠道核对的资料。",
+      "en": "Could you confirm the new beneficiary and share the authorization so we can verify the change through our established finance contact?",
+      "es": "¿Puede confirmar el nuevo beneficiario y facilitar la autorización para verificar el cambio a través de nuestro contacto financiero habitual?",
+      "fr": "Pouvez-vous confirmer le nouveau bénéficiaire et transmettre l’autorisation pour vérifier le changement auprès de notre contact financier habituel ?",
+      "pt": "Pode confirmar o novo beneficiário e fornecer a autorização para verificarmos a alteração pelo contato financeiro habitual?"
+    }
+  },
+  {
+    "id": "SCAM-03",
+    "dimension": "常见骗局特征",
+    "field": "异常信号",
+    "signalDescription": "采购方把供应商先付注册或入围费用作为签署订单的条件",
+    "context": [],
+    "pattern": "\\b(?:pay|transfer) (?:the |a )?(?:supplier registration fee|vendor registration fee|shortlisting fee|qualification fee) before (?:we|the buyer) (?:issue|award|release|sign) (?:the |a )?(?:purchase order|PO|order)\\b|\\b(?:pague la tasa de registro antes de emitir el pedido|payez les frais d’inscription avant que nous passions la commande|pague a taxa de cadastro antes de emitirmos o pedido)\\b|(?:请先|须先|必须先|先)(?:支付|缴纳|交|付)(?:供应商)?(?:注册费|入围费|资格审核费)[，, ]*(?:(?:后|后才|才|再)(?:给|发|签发|发出|下|签)(?:正式)?(?:采购)?订单)",
+    "reason": "对方把付款与获得订单绑定，需要先核实采购程序、费用文件和收款主体。",
+    "reasonEn": "The buyer makes an order conditional on an upfront registration or qualification fee.",
+    "action": "通过采购方已核实的正式渠道确认流程、订单文件、费用和收款主体。",
+    "actionEn": "Verify the process, order, fee and recipient through the purchaser’s established official channel.",
+    "evidenceIds": [
+      "SCAM-E03"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请提供正式采购流程、这笔费用的书面依据及可独立核对的收款主体。",
+      "en": "Please provide the formal procurement process, written basis for the fee, and details we can use to verify the recipient independently.",
+      "es": "Por favor, envíe el procedimiento oficial, la base escrita del cargo y los datos para verificar al destinatario de forma independiente.",
+      "fr": "Merci de fournir la procédure officielle, la justification écrite des frais et les informations permettant de vérifier le destinataire.",
+      "pt": "Por favor, envie o procedimento oficial, a justificativa escrita da taxa e os dados para verificar o recebedor independentemente."
+    }
+  },
+  {
+    "id": "SCAM-04",
+    "dimension": "常见骗局特征",
+    "field": "异常信号",
+    "signalDescription": "买方声称已多付，并要求把差额转给第三方",
+    "context": [
+      "\\b(?:we (?:have )?(?:overpaid|paid more than (?:the price|the order amount|the invoice))|hemos pagado de más|nous avons payé un montant supérieur|pagamos a mais)\\b|(?:我们|我方|买方)(?:已|已经)(?:多付|多打款|多汇款)"
+    ],
+    "pattern": "\\b(?:refund|return|transfer|send) (?:the )?(?:difference|excess|extra amount|overpayment) to (?:a |the |our )?(?:third[- ]party(?: account)?|another supplier|another recipient|another company)\\b|\\b(?:transfiera la diferencia a un tercero|virez la différence à un tiers|transfira a diferença para um terceiro)\\b|(?:请|要求)(?:把|将)(?:多付部分|多付款|差额)(?:退款|退|转|汇)(?:给|至|到)(?:第三方|另一家供应商|其他公司)",
+    "reason": "买方称已多付，且要求把差额转给其他主体，需要先确认真实到账和原付款人。",
+    "reasonEn": "The buyer claims to have overpaid and requests that the difference go to another party. Verify receipt and the original payer.",
+    "action": "先向收款银行独立核对实际到账和退回程序，再与已知买家联系人核实。",
+    "actionEn": "Verify receipt and the handling process independently with the receiving bank, then confirm with an established buyer contact.",
+    "evidenceIds": [
+      "SCAM-E02"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请确认实际付款人、原付款凭证和订单付款金额，方便先与收款银行核对。",
+      "en": "Please confirm the original payer, payment record, and order payment amount so we can check with our bank.",
+      "es": "Por favor, confirme quién hizo el pago original, el comprobante y el importe del pedido para consultar con el banco.",
+      "fr": "Merci de confirmer le payeur initial, le justificatif de paiement et le montant de la commande pour vérification auprès de notre banque.",
+      "pt": "Por favor, confirme o pagador original, o comprovante e o valor do pedido para verificarmos com nosso banco."
+    }
+  },
+  {
+    "id": "SCAM-05",
+    "dimension": "常见骗局特征",
+    "field": "异常信号",
+    "signalDescription": "购买方把下单与向个人返佣绑定",
+    "context": [],
+    "pattern": "\\b(?:pay|send) (?:me|our buyer|our purchasing agent) (?:an? )?personal (?:kickback|commission) (?:before|so (?:that )?) (?:we|I) (?:will )?(?:place|approve|issue) (?:the |a )?(?:order|purchase order|PO)\\b|\\b(?:pague una comisión personal antes de emitir el pedido|versez une commission personnelle avant de passer la commande|pague uma comissão pessoal antes de emitirmos o pedido)\\b|(?:请先|先|须先)(?:向我个人|向采购个人|向个人账户)(?:支付|打款|付)(?:返佣|回扣|返点)(?:后|才|再)(?:下单|签单|签采购合同)",
+    "reason": "对方将下单和向个人付款绑定，需核实采购授权和费用安排。",
+    "reasonEn": "The buyer makes the purchase order conditional on an individual payment. Verify the procurement authority and requested fee.",
+    "action": "通过企业已知渠道确认采购联系人和正式流程，再决定是否继续。",
+    "actionEn": "Confirm the procurement contact and official process through an established company channel before continuing.",
+    "questions": {
+      "zh": "请提供公司的正式采购流程、签约主体和可核对的费用文件。",
+      "en": "Please provide your company’s formal procurement process, contracting entity, and the documents supporting any requested fees.",
+      "es": "Por favor, envíe el procedimiento oficial de compras, la entidad contratante y los documentos de los cargos solicitados.",
+      "fr": "Merci de communiquer la procédure officielle d’achat, l’entité contractante et les justificatifs de frais.",
+      "pt": "Por favor, envie o processo formal de compras, a entidade contratante e os comprovantes dos encargos solicitados."
+    },
+    "evidenceIds": [
+      "SCAM-E01"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending"
+  },
+  {
+    "id": "SCAM-06",
+    "dimension": "常见骗局特征",
+    "field": "异常信号",
+    "signalDescription": "要求在链接或独立站点填写邮箱密码或授权码以查看订单",
+    "context": [],
+    "pattern": "\\b(?:enter|type|submit|provide) (?:your |the )?(?:e-?mail|mailbox) (?:password|authorization code|app password) (?:on|at|through) (?:the |this |our )?(?:link|external (?:site|portal|page)|separate (?:site|portal|page)) (?:to view|to open|to download) (?:the |our )?(?:purchase order|order|PO)\\b|\\b(?:ingrese su contraseña de correo en el enlace para ver el pedido|saisissez le mot de passe de votre messagerie sur le lien pour consulter la commande|digite a senha do seu e-mail no link para ver o pedido)\\b|(?:请|须|必须)?(?:在|到)(?:链接|外部网页|第三方页面)(?:上|中)?(?:输入|填写|提交)(?:您的|你的)?(?:邮箱密码|邮箱授权码)(?:才能|后可|以便|以)(?:查看|打开|下载)(?:采购)?订单",
+    "reason": "要求把邮箱凭证提交给另一个站点以查看订单，需要先用可信渠道确认邮件和订单。",
+    "reasonEn": "The message asks for mailbox credentials on a separate site to view an order. Verify it through a trusted channel.",
+    "action": "通过已确认的联系人复核这封邮件，并要求对方走双方认可的订单交付方式。",
+    "actionEn": "Confirm the request through an established contact and ask for delivery through an agreed order channel.",
+    "evidenceIds": [
+      "SCAM-E04",
+      "SCAM-E05"
+    ],
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "questions": {
+      "zh": "请通过双方已确认的渠道提供订单编号和订单文件。",
+      "en": "Please send the order reference and documents through the channel we already use.",
+      "es": "Por favor, envíe la referencia y los documentos del pedido por el canal acordado.",
+      "fr": "Merci de transmettre la référence et les documents de la commande par le canal convenu.",
+      "pt": "Por favor, envie a referência e os documentos do pedido pelo canal que já usamos."
+    }
+  }
+]

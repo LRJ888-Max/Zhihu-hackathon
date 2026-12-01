@@ -1,0 +1,222 @@
+[
+  {
+    "id": "F2-01",
+    "source": "synthetic",
+    "text": "We need 5,000 pcs, FOB Ningbo. Payment before shipment. Ship to Canada.",
+    "expected": {
+      "付款方式": "Payment before shipment",
+      "目的国": "Canada",
+      "数量": "5,000",
+      "贸易术语": "FOB"
+    }
+  },
+  {
+    "id": "F2-02",
+    "source": "synthetic",
+    "text": "Please quote 800 units CIF Hamburg, Germany. We request 60-day payment terms after delivery.",
+    "expected": {
+      "付款方式": "60-day payment terms after delivery",
+      "目的国": "Germany",
+      "数量": "800",
+      "贸易术语": "CIF"
+    }
+  },
+  {
+    "id": "F2-03",
+    "source": "synthetic",
+    "text": "采购 1200 套，报 EXW，目的国法国，可走电汇。",
+    "expected": {
+      "付款方式": "电汇",
+      "目的国": "France",
+      "数量": "1200",
+      "贸易术语": "EXW"
+    }
+  },
+  {
+    "id": "F2-04",
+    "source": "synthetic",
+    "text": "Please quote 2,400 pieces DDP for delivery to the UK. Net 60.",
+    "expected": {
+      "付款方式": "Net 60",
+      "目的国": "United Kingdom",
+      "数量": "2,400",
+      "贸易术语": "DDP"
+    }
+  },
+  {
+    "id": "F2-05",
+    "source": "synthetic",
+    "text": "先寄 2 个样品，首单采购 600 件，付款用即期信用证，FCA，目的国阿联酋。",
+    "expected": {
+      "付款方式": "即期信用证",
+      "目的国": "United Arab Emirates",
+      "数量": "600",
+      "贸易术语": "FCA"
+    }
+  },
+  {
+    "id": "F2-06",
+    "source": "synthetic",
+    "text": "We need 1 250 cartons on DAP terms. Destination country: Saudi Arabia. Pay by bank transfer.",
+    "expected": {
+      "付款方式": "bank transfer",
+      "目的国": "Saudi Arabia",
+      "数量": "1,250",
+      "贸易术语": "DAP"
+    }
+  },
+  {
+    "id": "F2-07",
+    "source": "synthetic",
+    "text": "请给 300箱 CFR 报价，发往越南；付款方式 D/P。",
+    "expected": {
+      "付款方式": "D/P",
+      "目的国": "Vietnam",
+      "数量": "300",
+      "贸易术语": "CFR"
+    }
+  },
+  {
+    "id": "F2-08",
+    "source": "synthetic",
+    "text": "CPT São Paulo, Brazil, please quote 100 sets. Payment via D/A at 30 days.",
+    "expected": {
+      "付款方式": "D/A at 30 days",
+      "目的国": "Brazil",
+      "数量": "100",
+      "贸易术语": "CPT"
+    }
+  },
+  {
+    "id": "F2-09",
+    "source": "synthetic",
+    "text": "Could you quote CIP Chennai, India for 900 pairs? Payment by open account.",
+    "expected": {
+      "付款方式": "open account",
+      "目的国": "India",
+      "数量": "900",
+      "贸易术语": "CIP"
+    }
+  },
+  {
+    "id": "F2-10",
+    "source": "synthetic",
+    "text": "请报 200 套 FAS 价格，目的国南非，货到后 90 天付款。",
+    "expected": {
+      "付款方式": "货到后 90 天付款",
+      "目的国": "South Africa",
+      "数量": "200",
+      "贸易术语": "FAS"
+    }
+  },
+  {
+    "id": "F2-11",
+    "source": "synthetic",
+    "text": "Please quote us DPU Sydney, Australia. Qty: 720. 30% deposit, balance before shipment.",
+    "expected": {
+      "付款方式": "30% deposit, balance before shipment",
+      "目的国": "Australia",
+      "数量": "720",
+      "贸易术语": "DPU"
+    }
+  },
+  {
+    "id": "F2-12",
+    "source": "synthetic",
+    "text": "目标市场日本，需要 ５００ 件，请按 CIF 报价。付款采用承兑交单。",
+    "expected": {
+      "付款方式": "承兑交单",
+      "目的国": "Japan",
+      "数量": "500",
+      "贸易术语": "CIF"
+    }
+  },
+  {
+    "id": "F2-13",
+    "source": "synthetic",
+    "text": "Quote FOB from Shenzhen for 200 pcs. Delivery lead time is 60 days. Please use T/T.",
+    "expected": {
+      "付款方式": "T/T",
+      "目的国": null,
+      "数量": "200",
+      "贸易术语": "FOB"
+    }
+  },
+  {
+    "id": "F2-14",
+    "source": "synthetic",
+    "text": "Our company is based in Germany. Ship to France. We need 75 units EXW.",
+    "expected": {
+      "付款方式": null,
+      "目的国": "France",
+      "数量": "75",
+      "贸易术语": "EXW"
+    }
+  },
+  {
+    "id": "F2-15",
+    "source": "synthetic",
+    "text": "Can you offer an FOB or CIF quote for 500 pieces? Destination country: Indonesia. Payment by PayPal.",
+    "expected": {
+      "付款方式": "PayPal",
+      "目的国": "Indonesia",
+      "数量": "500",
+      "贸易术语": null
+    }
+  },
+  {
+    "id": "F2-16",
+    "source": "synthetic",
+    "text": "MOQ is 500 pcs. Could you price 1,000 pcs for delivery to Mexico? Payment by wire transfer.",
+    "expected": {
+      "付款方式": "wire transfer",
+      "目的国": "Mexico",
+      "数量": "1,000",
+      "贸易术语": null
+    }
+  },
+  {
+    "id": "F2-17",
+    "source": "synthetic",
+    "text": "Please send a catalogue and confirm whether you have CE certification. Lead time 60 days. Shipping from Japan.",
+    "expected": {
+      "付款方式": null,
+      "目的国": null,
+      "数量": null,
+      "贸易术语": null
+    }
+  },
+  {
+    "id": "F2-18",
+    "source": "synthetic",
+    "text": "We need 1,500 pieces FOB Ningbo. Payment is due 60 days after shipment. Deliver to Singapore.",
+    "expected": {
+      "付款方式": "60 days after shipment",
+      "目的国": "Singapore",
+      "数量": "1,500",
+      "贸易术语": "FOB"
+    }
+  },
+  {
+    "id": "F2-19",
+    "source": "synthetic",
+    "text": "We need 500 pcs or 1,000 pcs, CIF Manila, Philippines. Payment terms: Net 30.",
+    "expected": {
+      "付款方式": "Net 30",
+      "目的国": "Philippines",
+      "数量": null,
+      "贸易术语": "CIF"
+    }
+  },
+  {
+    "id": "F2-20",
+    "source": "synthetic",
+    "text": "请报价 850 件，发往美国，FOB，付款方式待确认。可否提供交期和样品？",
+    "expected": {
+      "付款方式": null,
+      "目的国": "United States",
+      "数量": "850",
+      "贸易术语": "FOB"
+    }
+  }
+]

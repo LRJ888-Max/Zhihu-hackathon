@@ -1,0 +1,150 @@
+[
+  {
+    "id": "LC-01",
+    "dimension": "信用证",
+    "field": "付款方式",
+    "reason": "交单依赖买方签发的检验证明，可能影响交单和回款时间。",
+    "reasonEn": "Requiring an inspection certificate issued by the buyer gives the buyer control over a document needed for payment.",
+    "action": "请银行审核信用证草案，和买方确认能否改用独立机构签发的证明。",
+    "actionEn": "Ask the bank to review the draft credit and discuss using an independent inspection certificate with the buyer.",
+    "questions": {
+      "zh": "可否由双方认可的第三方检验机构签发检验证明，并在信用证草案中写明？",
+      "en": "Could you confirm whether the draft credit can accept a certificate issued by a mutually agreed inspection agency?",
+      "es": "¿Puede confirmar si la carta de crédito puede aceptar un certificado emitido por una agencia de inspección acordada por ambas partes?",
+      "fr": "Pouvez-vous confirmer si le projet de crédit documentaire peut accepter un certificat émis par un organisme de contrôle convenu ensemble ?",
+      "pt": "Pode confirmar se a minuta da carta de crédito aceita um certificado emitido por uma empresa de inspeção aprovada pelas duas partes?"
+    },
+    "level": "yellow",
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "FOB-E01"
+    ],
+    "signalDescription": "信用证要求提交由买方签发的检验证明",
+    "weight": 1,
+    "context": [
+      "\\b(?:L\\s*\\/\\s*C|letter of credit|carta de crédito|lettre de crédit)\\b|信用证"
+    ],
+    "pattern": "\\b(?:must\\s+(?:provide|include|present|require)|requires?|shall\\s+(?:include|provide))\\s+(?:an? |the )?(?:buyer[- ]issued inspection certificate|inspection certificate issued by (?:us|the buyer)|buyer['’]s inspection certificate)\\b|(?:须|必须|要求)(?:提供|提交)(?:由)?(?:买方|我方|开证申请人)(?:签发|出具)的?检验(?:证书|证明)"
+  },
+  {
+    "id": "LC-02",
+    "dimension": "信用证",
+    "field": "付款方式",
+    "reason": "对方要求提单将买方列为托运人，需要核对提单与信用证单据的一致性。",
+    "reasonEn": "The proposed bill of lading names the buyer as shipper, so the bank should check the credit documents for discrepancies.",
+    "action": "将提单托运人要求交银行和货代核对，先确认可接受的单据写法。",
+    "actionEn": "Ask the bank and the freight forwarder to review how the shipper is recorded on the bill of lading.",
+    "questions": {
+      "zh": "请提供信用证草案和提单托运人条款，方便我们和银行核对单据。",
+      "en": "Please send the draft letter of credit and the shipper clause so we can review the documents with our bank.",
+      "es": "Por favor, envíe el borrador de la carta de crédito y la cláusula del expedidor para revisar los documentos con nuestro banco.",
+      "fr": "Merci de nous envoyer le projet de crédit documentaire et la clause désignant le chargeur pour vérifier les documents avec notre banque.",
+      "pt": "Por favor, envie a minuta da carta de crédito e a cláusula sobre o embarcador para conferirmos os documentos com nosso banco."
+    },
+    "level": "yellow",
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "FOB-E01"
+    ],
+    "signalDescription": "FOB 信用证交易要求在提单中将买方列为托运人",
+    "weight": 1,
+    "context": [
+      "\\bFOB\\b",
+      "\\b(?:L\\s*\\/\\s*C|letter of credit|carta de crédito|lettre de crédit)\\b|信用证",
+      "\\bbill of lading\\b|提单"
+    ],
+    "pattern": "\\b(?:list|name|show)\\s+(?:us|the buyer)\\s+as\\s+shipper\\b|(?:提单)(?:上|中)?(?:须|必须|要求)(?:将|把|列)?(?:买方|我方)(?:列|填)?(?:为|作|作为)托运人"
+  },
+  {
+    "id": "LC-03",
+    "dimension": "信用证",
+    "field": "付款方式",
+    "signalDescription": "信用证生效取决于开证申请人或买方确认样品",
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "LC-E01",
+      "LC-E02"
+    ],
+    "context": [
+      "\\b(?:L\\s*\\/\\s*C|letter of credit|carta de crédito|lettre de crédit)\\b|信用证"
+    ],
+    "pattern": "\\b(?:only becomes? effective|becomes? effective only|is not effective)\\s+(?:after|once|until)\\s+(?:the\\s+)?(?:applicant|buyer)\\s+(?:approves?|confirms?|accepts?)\\s+(?:the\\s+)?samples?\\b|(?:待|须经|仅在|只有)(?:开证申请人|申请人|买方)(?:确认|批准|认可)(?:了)?样品(?:后)?(?:才|方|才能|方可)?生效",
+    "reason": "生效取决于买方确认样品，需先核实信用证当前状态和生效凭据。",
+    "reasonEn": "The credit becomes effective only after the buyer confirms the sample.",
+    "action": "由银行核对信用证当前状态和生效所需的通知。",
+    "actionEn": "Have the bank verify whether the credit is operative and what notice is required.",
+    "questions": {
+      "zh": "请说明信用证目前是否已经生效，以及由哪家银行发出生效通知？",
+      "en": "Could you confirm the current status of the credit and identify the bank that will issue the activation notice?",
+      "es": "¿Puede confirmar el estado actual de la carta de crédito y el banco que emitirá la notificación de activación?",
+      "fr": "Pouvez-vous confirmer le statut actuel du crédit et préciser quelle banque émettra l’avis de prise d’effet ?",
+      "pt": "Pode confirmar o status atual da carta de crédito e informar qual banco emitirá o aviso de ativação?"
+    }
+  },
+  {
+    "id": "LC-04",
+    "dimension": "信用证",
+    "field": "付款方式",
+    "signalDescription": "信用证单据要求进口国使馆官员签字",
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "LC-E01"
+    ],
+    "context": [
+      "\\b(?:L\\s*\\/\\s*C|letter of credit|carta de crédito|lettre de crédit)\\b|信用证"
+    ],
+    "pattern": "\\b(?:documents?|certificate(?: of origin)?)\\s+(?:must|shall)\\s+be signed by (?:an? |the )?(?:official (?:from|at) )?(?:the )?(?:embassy of the importing country|importing country['’]s embassy)\\b|(?:单据|原产地证书|检验证书)(?:须|必须|要求)(?:由|经)(?:进口国|买方国家)使馆(?:官员)?签字",
+    "reason": "单据依赖使馆官员签字，应在确认之前核实办理方式和所需时间。",
+    "reasonEn": "A required embassy signature may affect the time needed to prepare compliant documents.",
+    "action": "和银行确认可接受的签署方式，并核对能否在交单期限内完成。",
+    "actionEn": "Confirm acceptable signatures with the bank and check the documents can be completed within the presentation period.",
+    "questions": {
+      "zh": "请确认需要使馆签字的具体单据、办理地点和预计办理时间。",
+      "en": "Could you confirm which documents require the embassy signature, where to obtain it and the estimated processing time?",
+      "es": "¿Puede confirmar qué documentos requieren la firma de la embajada, dónde obtenerla y el plazo estimado?",
+      "fr": "Pouvez-vous confirmer les documents qui doivent être signés par l’ambassade, le lieu de la démarche et le délai prévu ?",
+      "pt": "Pode confirmar quais documentos exigem a assinatura da embaixada, onde obtê-la e o prazo estimado?"
+    }
+  },
+  {
+    "id": "LC-05",
+    "dimension": "信用证",
+    "field": "付款方式",
+    "signalDescription": "信用证要求检验证书日期晚于提单日期",
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "LC-E01"
+    ],
+    "context": [
+      "\\b(?:L\\s*\\/\\s*C|letter of credit|carta de crédito|lettre de crédit)\\b|信用证"
+    ],
+    "pattern": "\\b(?:inspection (?:and quarantine )?certificate)\\s+(?:must|shall)\\s+(?:be dated|be issued)\\s+after\\s+(?:the\\s+)?(?:date of the )?bill of lading(?: date)?\\b|(?:检验(?:检疫)?证书)(?:的)?(?:签发)?日期(?:必须|须|要)晚于提单日期",
+    "reason": "检验证书与提单的日期要求可能和实际检验顺序冲突。",
+    "reasonEn": "The required inspection certificate date may conflict with the actual order of inspection and shipment.",
+    "action": "发货前和银行、检验机构核对允许的签发顺序及日期条款。",
+    "actionEn": "Check the document dates with the bank and inspection agency before shipment.",
+    "questions": {
+      "zh": "请提供信用证中的检验证书日期条款，方便核对检验和提单签发时间。",
+      "en": "Please send the clause about the inspection certificate date so we can check the timing of inspection and issuance of the bill of lading.",
+      "es": "Por favor, envíe la cláusula sobre la fecha del certificado para verificar los plazos de inspección y emisión del conocimiento de embarque.",
+      "fr": "Merci de nous envoyer la clause sur la date du certificat pour vérifier les délais d’inspection et d’émission du connaissement.",
+      "pt": "Por favor, envie a cláusula sobre a data do certificado para verificarmos os prazos da inspeção e da emissão do conhecimento de embarque."
+    }
+  }
+]

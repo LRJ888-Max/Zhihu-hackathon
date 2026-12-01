@@ -1,0 +1,52 @@
+{
+  "zh": {
+    "opening": [
+      "您好，感谢您的来信。",
+      "您好，已收到您的采购需求。"
+    ],
+    "closing": [
+      "我们会核对这些细节，并尽快回复。",
+      "我们将核对相关信息，并回复。"
+    ]
+  },
+  "en": {
+    "opening": [
+      "Hi, thank you for contacting us.",
+      "Dear customer, we have received your inquiry."
+    ],
+    "closing": [
+      "We will check these details and get back to you.",
+      "We will review the requirements and then follow up."
+    ]
+  },
+  "es": {
+    "opening": [
+      "Hola, gracias por contactarnos.",
+      "Estimado cliente, hemos recibido su solicitud."
+    ],
+    "closing": [
+      "Verificaremos la información y le responderemos.",
+      "Revisaremos los detalles y le responderemos."
+    ]
+  },
+  "fr": {
+    "opening": [
+      "Bonjour, merci pour votre message.",
+      "Bonjour, nous avons bien reçu votre demande."
+    ],
+    "closing": [
+      "Nous vérifierons les détails avant de vous répondre.",
+      "Nous examinerons les détails et nous vous répondrons."
+    ]
+  },
+  "pt": {
+    "opening": [
+      "Olá, agradecemos o seu contato.",
+      "Olá, recebemos o seu pedido."
+    ],
+    "closing": [
+      "Verificaremos os detalhes antes de responder.",
+      "Vamos verificar os detalhes antes de responder."
+    ]
+  }
+}
