@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 
 const inboxFilters = [['all','全部','All'], ['pending','待处理','Pending'], ['processed','已处理','Processed']];
 
@@ -27,7 +27,7 @@ async function request(path, data, key='', signal) {
   return result;
 }
 
-export default function Mailbox({onChoose, draftSource, draft, editingDraft, locale}) {
+export default function Mailbox({onChoose, onActionStateChange, draftSource, draft, editingDraft, locale}) {
   const [address,setAddress] = useState('');
   const [code,setCode] = useState('');
   const [token,setToken] = useState('');
@@ -40,6 +40,7 @@ export default function Mailbox({onChoose, draftSource, draft, editingDraft, loc
   const [refresh,setRefresh] = useState(0);
   const [processed,setProcessed] = useState([]);
   const [filter,setFilter] = useState('all');
+  const running = useRef(false);
   const en = locale === 'en';
   const button = 'desk-button';
   const clearConnection = useCallback(()=>{
@@ -79,7 +80,9 @@ export default function Mailbox({onChoose, draftSource, draft, editingDraft, loc
       clearInterval(timer);
     };
   }, [token, refresh, clearConnection]);
-  async function run(action, draftUid) {
+  const run = useCallback(async (action, draftUid)=>{
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setStatus('');
     try { await action(); }
@@ -93,14 +96,25 @@ export default function Mailbox({onChoose, draftSource, draft, editingDraft, loc
       }
       setStatus(unconfirmed ? 'MAIL_DRAFT_UNCONFIRMED' : error.message);
     }
-    finally { setBusy(false); }
-  }
+    finally {
+      running.current = false;
+      setBusy(false);
+    }
+  },[clearConnection]);
   function choose(item) {
     setSelected(item);
     setStatus('');
     onChoose(item);
   }
-  function writeDraft() {
+  const isProcessed = item=>item.processed===true || processed.includes(item.uid);
+  const visible = filter==='all' ? items : items.filter(item=>isProcessed(item)===(filter==='processed'));
+  const liveSelection = items.find(item=>item.uid===selected?.uid);
+  const saved = Boolean(liveSelection && isProcessed(liveSelection));
+  const unconfirmed = Boolean(liveSelection?.unconfirmed);
+  const draftMatchesSelection = draftSource===selected;
+  const canWrite = Boolean(token && !busy && canDraft && liveSelection && draft && !saved && !unconfirmed && draftMatchesSelection);
+  const writeDraft = useCallback(()=>{
+    if (!canWrite) return;
     const {uid} = selected;
     run(async()=>{
       const receipt = await request('draft',{uid,body:draft},token);
@@ -108,12 +122,12 @@ export default function Mailbox({onChoose, draftSource, draft, editingDraft, loc
       setProcessed(previous=>[...previous,uid]);
       setStatus(en ? 'Draft saved. Check your QQ Mail Drafts folder.' : '草稿已写入，请在 QQ 邮箱草稿箱核对。');
     },uid);
-  }
-  const isProcessed = item=>item.processed===true || processed.includes(item.uid);
-  const visible = filter==='all' ? items : items.filter(item=>isProcessed(item)===(filter==='processed'));
-  const liveSelection = items.find(item=>item.uid===selected?.uid);
-  const saved = liveSelection && isProcessed(liveSelection);
-  const draftMatchesSelection = draftSource===selected;
+  },[canWrite, selected, run, draft, token, en]);
+  const hasSelection = Boolean(token && selected);
+  useEffect(()=>{
+    onActionStateChange?.({visible:hasSelection, canWrite, busy, saved, unconfirmed,
+      matchesSelection:draftMatchesSelection, writeDraft});
+  },[onActionStateChange, hasSelection, canWrite, busy, saved, unconfirmed, draftMatchesSelection, writeDraft]);
   const errors = {
     MAIL_SESSION_EXPIRED:en ? 'Mailbox disconnected. Reconnect or paste an inquiry.' : '邮箱连接已断开，可重新连接或手动粘贴询盘。',
     MAIL_SERVICE_UNAVAILABLE:en ? 'Local mailbox service is unavailable.' : '本机邮箱服务没有正常响应。',
@@ -182,7 +196,10 @@ export default function Mailbox({onChoose, draftSource, draft, editingDraft, loc
       </div>
       {selected && <div className="mt-3 grid gap-2 rounded-lg bg-[#f0f4ed] px-3 py-2">
         <p className="min-w-0 text-sm text-neutral-700 [overflow-wrap:anywhere]"><span className="text-neutral-500">{en ? 'Selected' : '已选择'} · </span><span className="font-medium break-words">{selected.subject || (en ? '(No subject)' : '（无主题）')}</span></p>
-        <button className={button} disabled={busy || !canDraft || !liveSelection || !draft || saved || liveSelection.unconfirmed || !draftMatchesSelection} onClick={writeDraft}>{en ? 'Save reply to Drafts' : '写入邮箱草稿箱'}</button>
+        <button className={button} disabled={!canWrite} onClick={writeDraft}>{en ? 'Save reply to Drafts' : '写入邮箱草稿箱'}</button>
+        {(saved || unconfirmed) && <a href="https://mail.qq.com/" target="_blank" rel="noreferrer" className="text-xs underline">
+          {en ? 'Open QQ Mail ↗' : '打开 QQ 邮箱 ↗'}
+        </a>}
         {!canDraft && <p className="w-full text-xs text-neutral-500">{en ? 'Drafts folder is unavailable. Copy the generated reply.' : '未识别到可用的草稿箱，请复制生成的回复。'}</p>}
         {!draft && <p className="w-full text-xs text-neutral-500">{editingDraft
           ? (en ? 'Apply your draft changes before saving.' : '请先应用草稿修改，再写入邮箱。')

@@ -1,3 +1,5 @@
+import {findEvidence} from '../F4/evidence.js';
+
 const freeDomains = new Set(['gmail.com','outlook.com','hotmail.com','live.com','msn.com','yahoo.com','qq.com','163.com','126.com']);
 const compoundSuffixes = new Set(['co.uk','com.cn','com.au','co.jp','com.br','co.nz','com.sg','co.in','co.za']);
 
@@ -39,7 +41,11 @@ export function domainSignal(raw) {
   const domain = buyerDomain(raw);
   return freeDomains.has(domain) ? [{id:'DOMAIN-01',level:'yellow',signal:domain,
     reason:'检测到免费邮箱后缀，建议向买家确认企业身份。',
-    reasonEn:'A free email domain was detected. Confirm the buyer company identity.'}] : [];
+    reasonEn:'A free email domain was detected. Confirm the buyer company identity.',
+    action:'请买家补充公司全称、官网或企业邮箱以便核实采购身份。',
+    actionEn:'Ask the buyer for the company legal name, website, or corporate email to verify identity.',
+    evidence:findEvidence('PAY-E04'),
+    evidenceList:[findEvidence('PAY-E04'),findEvidence('BUYER-E01')].filter(Boolean)}] : [];
 }
 
 export async function checkBusinessDomain(domain, signal) {
@@ -53,5 +59,9 @@ export async function checkBusinessDomain(domain, signal) {
 export function unreachableSignal(domain) {
   return {id:'DOMAIN-02',level:'yellow',signal:domain,
     reason:'企业邮箱域名未能通过网站连通性检查，请进一步核实企业信息。',
-    reasonEn:'The company domain did not respond to the website check. Verify the company details.'};
+    reasonEn:'The company domain did not respond to the website check. Verify the company details.',
+    action:'通过独立渠道核实买家公司注册信息、官网地址与联系方式。',
+    actionEn:'Independently verify the buyer company registration, website URL, and contact details.',
+    evidence:findEvidence('BUYER-E02'),
+    evidenceList:[findEvidence('BUYER-E02'),findEvidence('BUYER-E01')].filter(Boolean)};
 }

@@ -81,8 +81,9 @@ export function evaluateRule(rule, fields, text, signals = [], domainComparison 
   if (rule.portCountries && (!fields.目的国 || !Object.hasOwn(rule.portCountries,fields.目的港) ||
       rule.portCountries[fields.目的港]===fields.目的国 ||
       rule.transitCorridors?.[fields.目的港]?.includes(fields.目的国))) return null;
-  const clauses = text.split(/[.!?;。！？；\n]+/).map(raw=>{
-    const clause = raw.normalize('NFKC');
+  // The inquiry cleaner normalizes line endings to LF. Keep each soft wrap one character wide for originalMatch.
+  const clauses = text.split(/[.!?;。！？；]+|(?:\n[^\S\n]*){2,}|\n(?=[^\S\n]*(?:[-*•]|\d+[.)]|[\p{L}\p{N}_ /()-]{1,28}[:：=]))|[:：][^\S\n]*\n/u).map(raw=>{
+    const clause = raw.replace(/\n/g,' ').normalize('NFKC');
     const signal = clause.match(rule.pattern);
     return {raw,clause,signal,remainder:mask(clause,signal)};
   });

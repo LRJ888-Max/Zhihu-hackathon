@@ -115,8 +115,16 @@ function focusResult(id) {
   const target = document.getElementById(id);
   const disclosure = target.closest('details');
   if (disclosure) disclosure.open = true;
+  const card = id==='first-risk' ? disclosure : id==='reply-draft' ? target.closest('.desk-draft') : null;
   target.focus({preventScroll:true});
-  target.scrollIntoView({block:'nearest'});
+  if (!card) {
+    target.scrollIntoView({block:'nearest'});
+    return;
+  }
+  card.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',block:'center'});
+  card.removeAttribute('data-flash');
+  void card.offsetWidth;
+  card.dataset.flash = 'true';
 }
 
 function OrderField({name, detail, locale, t}) {
@@ -140,6 +148,7 @@ export default function App() {
   const t = interfaceCopy(locale);
   const [inquiry, setInquiry] = useState('');
   const [mailSource, setMailSource] = useState(null);
+  const [mailDraftAction, setMailDraftAction] = useState(null);
   const [knownBuyerDomain, setKnownBuyerDomain] = useState('');
   const [review, setAnalysis] = useState(null);
   const [lang, setLang] = useState('en');
@@ -174,7 +183,14 @@ export default function App() {
     const request = modelRequest(controller.signal);
     const apply = update=>{
       if (controller.signal.aborted) return;
-      setAnalysis(previous=>previous?.id===reviewId ? {...previous,...update} : previous);
+      setAnalysis(previous=>{
+        if (previous?.id!==reviewId) return previous;
+        if (update.hits && previous.domainStatus==='unreachable') {
+          return {...previous,...update,level:update.level==='red' ? 'red' : 'yellow',
+            hits:[...update.hits,unreachableSignal(previous.domain)]};
+        }
+        return {...previous,...update};
+      });
     };
     async function enrich() {
       const extraction = await extractModelDetails(modelInput.text,request).catch(()=>null);
@@ -237,6 +253,7 @@ export default function App() {
   const editingDraft = draftBuffer !== null;
   const candidate = analysis ? editedDraft ?? modelDraft ?? draft(analysis.fields, analysis.hits, lang, version, analysis.details) : null;
   const draftText = !editingDraft && candidate && allowed(candidate, lang) ? candidate : null;
+  const mailAction = mailDraftAction?.visible && mailDraftAction.matchesSelection ? mailDraftAction : null;
   const shownQuestions = draftText ? draftQuestions(analysis.fields,analysis.hits,lang,analysis.details)
     .filter(question=>draftText.split(/\n+/).some(line=>line.trim()===question.text)) : [];
 
@@ -385,7 +402,8 @@ export default function App() {
         </header>
         <div className="desk-workspace">
           <aside className="desk-sidebar" aria-label={t.sources}>
-            <Mailbox onChoose={chooseMail} draftSource={analysis?.source} draft={draftText} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
+            <Mailbox onChoose={chooseMail} onActionStateChange={setMailDraftAction} draftSource={analysis?.source}
+              draft={draftText} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
             <details className={frame+' desk-library'}>
               <summary>{t.cases}</summary>
               <div className="desk-library-content">
@@ -597,6 +615,10 @@ export default function App() {
                       <p lang={lang==='zh' ? 'zh-CN' : lang}>{draftText ?? t.blocked}</p>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
+                      {mailAction && draftText && !mailAction.saved && !mailAction.unconfirmed &&
+                        <button className={button+' desk-primary'} disabled={!mailAction.canWrite} onClick={mailAction.writeDraft}>
+                          {mailAction.busy ? t.savingMailDraft : t.fillMailDraft}
+                        </button>}
                       <button className={button} disabled={!draftText} onClick={()=>copy(draftText)}>{t.copyDraft}</button>
                       {editedDraft ? <button className={button} onClick={restoreDraft}>{t.restoreDraft}</button>
                         : <button className={button} disabled={version >= 3} onClick={()=>{setVersion(version+1); setMessage('regenerated');}}>{t.regenerate}</button>}
@@ -613,6 +635,14 @@ export default function App() {
                       </ul>
                     </details>}
                   </>}
+                  {analysis && mailAction && (mailAction.saved || mailAction.unconfirmed) &&
+                    <div className={'mt-3 grid justify-items-start gap-2 rounded-md p-3 text-sm '+
+                      (mailAction.saved ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900')}>
+                      <p role="status">{mailAction.saved ? t.mailDraftSaved : t.mailDraftUnconfirmed}</p>
+                      <a href="https://mail.qq.com/" target="_blank" rel="noreferrer" className={button+' desk-primary'}>
+                        {mailAction.saved ? t.openMailToSend : t.openMailToCheck}
+                      </a>
+                    </div>}
                 </article>
               </div>
             </section>

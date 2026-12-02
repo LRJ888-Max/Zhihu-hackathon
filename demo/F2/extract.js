@@ -34,6 +34,7 @@ function checkedValue(input, field, locale) {
 
 const unknownValue = /^(?:未指定|未知|不确定|不明|未提供|没有提供|未确定|待定|不适用|无|无信息|空|none|unknown|unspecified|not (?:specified|stated|provided|set|applicable|available)|n\/a|null|indefinido|non précisé|não informado)[。.]?$/iu;
 const tradeCode = /^(?:EXW|FCA|CPT|CIP|DAP|DPU|DDP|FAS|FOB|CFR|CIF)$/iu;
+const collapse = text=>text.normalize('NFKC').replace(/\s+/gu,' ').trim();
 
 function cleanModelValue(value, field, locale) {
   const proposed = value?.normalize('NFKC').trim();
@@ -67,7 +68,7 @@ function quotedDetail(item, field, text, locale) {
   // Compare fields that have a literal representation. Country values can be translated or normalized.
   const values = extracted ? [value] : options;
   const fragments = quotes.map(quote=>quote.normalize('NFKC'));
-  if (field==='付款方式' && !values.every(term=>fragments.some(quote=>quote.includes(term)))) throw invalid();
+  if (field==='付款方式' && !values.every(term=>quotes.some(quote=>collapse(quote).includes(collapse(term))))) throw invalid();
   if (field==='贸易术语' && !values.every(term=>fragments.some(quote=>new RegExp('\\b'+term+'\\b','i').test(quote)))) throw invalid();
   if (field==='数量' && !values.every(quantity=>fragments.some(quote=>
     [...quote.matchAll(/\d{1,3}(?:[ ,.]\d{3})+(?!\d)|\d+/g)].some(([number])=>cleanModelValue(number,field,locale)===quantity)))) throw invalid();

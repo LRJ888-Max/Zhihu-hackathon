@@ -8,7 +8,7 @@ import {allowed, draftIssue} from '../F7/guard.js';
 import {recommend} from '../F8/experts.js';
 import {isTransitCorridor,rules} from '../F3/rules.js';
 import answers from '../F4/answers.json' with {type:'json'};
-import {compareBuyerDomains,domainSignal} from '../F13/domain.js';
+import {compareBuyerDomains,domainSignal,unreachableSignal} from '../F13/domain.js';
 import {readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
 import {extractModelDetails,selectModelDrafts} from '../F2/model-client.js';
 import styles from '../F6/style.json' with {type:'json'};
@@ -59,6 +59,11 @@ test('免费邮箱只作为黄色信号，缺少同意不推荐',()=>{
   const signals=domainSignal('buyer@gmail.com');
   assert.equal(grade({付款方式:'T/T'},signals).level,'yellow');
   assert.equal(signals[0].signal,'gmail.com');
+  assert.equal(signals[0].evidence,answers['PAY-E04']);
+  assert.deepEqual(signals[0].evidenceList,[answers['PAY-E04'],answers['BUYER-E01']]);
+  const unreachable = unreachableSignal('buyer.example');
+  assert.equal(unreachable.evidence,answers['BUYER-E02']);
+  assert.deepEqual(unreachable.evidenceList,[answers['BUYER-E02'],answers['BUYER-E01']]);
   assert.deepEqual(recommend(signals),[]);
 });
 test('误报记录包含体检与规则编号，不含询盘',()=>{
@@ -356,6 +361,33 @@ test('PAY-02 识别非 FOB 凭证催发货，保留双证据和五语到账核�
   ]) {
     const text = clean(raw);
     assert.deepEqual(grade(extract(text),[],text).hits,[],raw);
+  }
+});
+
+test('Gmail 邮件折行保留付款风险原句、免费邮箱依据与走廊降噪',()=>{
+  const paymentProof = 'Attached is our POP,\nplease ship the order immediately';
+  const raw = [
+    'Last quarter we bought 140 pcs for a store trial, and this order is for 500',
+    'pcs of solar lamps. Destination country: Zimbabwe.',
+    'Final port of discharge: Durban.',
+    'Payment terms: 30% deposit, balance before shipment. '+paymentProof+'.'
+  ].join('\n');
+  for (const lineEnding of ['\n','\r\n']) {
+    const text = clean(raw.replace(/\n/g,lineEnding));
+    const details = extractRuleDetails(text);
+    const fields = extract(text);
+    assert.deepEqual(details.数量.candidates,['140','500']);
+    assert.deepEqual([fields.目的国,fields.目的港],['Zimbabwe','Durban']);
+    const {hits} = grade(fields,domainSignal('buyer@gmail.com'),text);
+    assert.deepEqual(hits.map(hit=>hit.id),['DOMAIN-01','PAY-02']);
+    assert.equal(hits[0].evidence,answers['PAY-E04']);
+    assert.equal(hits[1].signal,paymentProof);
+    assert.ok(text.includes(hits[1].signal));
+    for (const lang of ['zh','en','es','fr','pt']) assert.ok(allowed(draft(fields,hits,lang,0,details),lang),lang);
+  }
+  for (const boundary of ['\n \n','\n- ','\n1) ','\nShipping: ',':\n']) {
+    const text = paymentProof.replace('\n',boundary);
+    assert.ok(!grade(extract(text),[],text).hits.some(hit=>hit.id==='PAY-02'),JSON.stringify(boundary));
   }
 });
 

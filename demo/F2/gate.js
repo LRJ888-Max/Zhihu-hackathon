@@ -83,6 +83,14 @@ assert.equal(fieldValues(ambiguous).数量,undefined);
 const blankModel = Object.fromEntries(Object.keys(details).map(field=>[field,quotedFields.includes(field)
   ? {status:'missing',value:null,quotes:[],options:[]} : null]));
 const supported = (value, quote)=>({status:'extracted',value,quotes:[quote],options:[]});
+const wrappedTerms = '30% deposit, balance\nbefore shipment';
+const singleLineTerms = '30% deposit, balance before shipment';
+const wrappedPayment = await extractWithModel('Payment terms: '+wrappedTerms+'.',async()=>({...blankModel,
+  付款方式:supported(singleLineTerms,wrappedTerms)}));
+assert.equal(wrappedPayment.付款方式.value,singleLineTerms);
+assert.deepEqual(wrappedPayment.付款方式.quotes,[wrappedTerms]);
+await assert.rejects(extractWithModel('Payment terms: '+wrappedTerms+'.',async()=>({...blankModel,
+  付款方式:supported(singleLineTerms,singleLineTerms)})),TypeError);
 const quoteOptions = '¿Puede cotizar 500 piezas o 800 piezas, FOB o CIF? Condiciones de pago y destino pendientes.';
 await assert.rejects(extractWithModel(quoteOptions, async ()=>({...blankModel, 付款方式:supported('FOB','FOB o CIF')})),TypeError);
 const africanModelText = 'Destination country: Swaziland. Final port of discharge: 德班.';
