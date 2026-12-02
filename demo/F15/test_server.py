@@ -2,6 +2,7 @@
 import email
 import http.client
 import json
+import os
 import threading
 import unittest
 from contextlib import contextmanager
@@ -54,6 +55,9 @@ class FakeMailbox:
 
 class QQFlow(unittest.TestCase):
     def setUp(self):
+        environment = patch.dict(os.environ, {'QQ_MAIL_ADDRESS':'', 'QQ_MAIL_AUTH_CODE':''})
+        environment.start()
+        self.addCleanup(environment.stop)
         self.mailbox = FakeMailbox()
         self.other = FakeMailbox('other-buyer', 950)
         self.mailboxes = {'tester@qq.com':self.mailbox, 'other@qq.com':self.other}
@@ -92,6 +96,26 @@ class QQFlow(unittest.TestCase):
         status, result = self.request('/connect',{'address':address,'code':'mock-code'})
         self.assertEqual(status,200)
         return result
+
+    def test_auto_connect_unconfigured(self):
+        for env in ({}, {'QQ_MAIL_ADDRESS':'tester@qq.com'}, {'QQ_MAIL_AUTH_CODE':'mock-code'}):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True):
+                with patch.object(server, 'connection') as connect:
+                    self.assertEqual(self.request('/connect', {'auto':True}), (200, {'configured':False}))
+                    connect.assert_not_called()
+
+    def test_auto_connect_uses_configured_account_without_returning_code(self):
+        with patch.dict(os.environ, {'QQ_MAIL_ADDRESS':' tester@qq.com ', 'QQ_MAIL_AUTH_CODE':'mock- code '}):
+            status, result = self.request('/connect', {'auto':True})
+        self.assertEqual(status, 200)
+        self.assertTrue(result['token'])
+        self.assertEqual(result, {
+            'configured':True, 'address':'tester@qq.com', 'token':result['token'], 'canDraft':True,
+        })
+        self.assertNotIn('mock-code', json.dumps(result))
+        with self.sessions.access(result['token']) as session:
+            self.assertEqual(self.sessions.credentials(session), ('tester@qq.com', 'mock-code'))
+        self.assertEqual(self.request('/list', token=result['token'])[0], 200)
 
     def test_g21_g22(self):
         access = self.connect()

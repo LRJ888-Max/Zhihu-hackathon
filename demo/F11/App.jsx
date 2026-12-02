@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import Mailbox from '../F15/Mailbox.jsx';
 import {prepareInquiry, restorePastedLineBreaks} from '../F1/clean.js';
 import {fieldValues} from '../F2/extract.js';
@@ -12,6 +12,25 @@ import {recommend} from '../F8/experts.js';
 import {buyerDomain, checkBusinessDomain, compareBuyerDomains, domainSignal, unreachableSignal} from '../F13/domain.js';
 import {feedbackReasons, readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
 import inquirySamples from '../F12/multilingual-inquiries.json';
+
+const sidebarTabs = ['mail', 'samples', 'domain'];
+
+function useAutosizeTextarea(ref, value) {
+  useLayoutEffect(() => {
+    const field = ref.current;
+    if (!field) return;
+    function resize() {
+      field.style.overflowY = 'hidden';
+      field.style.height = '0px';
+      const border = field.offsetHeight - field.clientHeight;
+      field.style.height = (field.scrollHeight + border) + 'px';
+      if (field.scrollHeight > field.clientHeight) field.style.overflowY = 'auto';
+    }
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [ref, value]);
+}
 
 function TradeGlobe() {
   const canvas = useRef(null);
@@ -147,6 +166,7 @@ export default function App() {
   const [locale, setLocale] = useState('zh');
   const t = interfaceCopy(locale);
   const [inquiry, setInquiry] = useState('');
+  const [sidebarTab, setSidebarTab] = useState('mail');
   const [mailSource, setMailSource] = useState(null);
   const [mailDraftAction, setMailDraftAction] = useState(null);
   const [knownBuyerDomain, setKnownBuyerDomain] = useState('');
@@ -165,6 +185,7 @@ export default function App() {
   const [filter, setFilter] = useState('全部');
   const [saved, setSaved] = useState([]);
   const input = useRef(null);
+  const draftInput = useRef(null);
   const results = useRef(null);
 
   useEffect(() => {
@@ -173,6 +194,8 @@ export default function App() {
   }, [locale, t.title, t.brand]);
 
   const analysis = review?.details ? review : null;
+  useAutosizeTextarea(input, inquiry);
+  useAutosizeTextarea(draftInput, analysis ? draftBuffer : null);
   const reviewing = review?.modelStatus === 'modelChecking';
   const domain = analysis?.domain;
   const reviewId = review?.id;
@@ -293,6 +316,17 @@ export default function App() {
     input.current.focus();
   }
 
+  function switchSidebarTab(event) {
+    const index = sidebarTabs.indexOf(sidebarTab);
+    const last = sidebarTabs.length - 1;
+    const next = {ArrowLeft: (index + last) % sidebarTabs.length,
+      ArrowRight: (index + 1) % sidebarTabs.length, Home: 0, End: last}[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setSidebarTab(sidebarTabs[next]);
+    event.currentTarget.querySelectorAll('[role="tab"]')[next].focus();
+  }
+
   function analyze(event) {
     event.preventDefault();
     if (reviewing || analysis) return;
@@ -402,58 +436,69 @@ export default function App() {
         </header>
         <div className="desk-workspace">
           <aside className="desk-sidebar" aria-label={t.sources}>
-            <Mailbox onChoose={chooseMail} onActionStateChange={setMailDraftAction} draftSource={analysis?.source}
-              draft={draftText} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
-            <details className={frame+' desk-library'}>
-              <summary>{t.cases}</summary>
-              <div className="desk-library-content">
-                <label className="grid gap-1 text-sm mb-3">
-                  {t.sampleScope}
-                  <select className="desk-input" value={sampleScope} onChange={event=>{
-                    setSampleScope(event.target.value);
-                    setFilter('全部');
-                  }}>
-                    <option value="quick">{t.quickCases}</option>
-                    <optgroup label={t.multilingualSamples}>
-                      <option value="all">{t.allLanguages} · {multilingualCases.length}</option>
-                      {Object.entries(sampleLanguages).map(([code,label])=><option key={code} value={code}>{label}</option>)}
-                    </optgroup>
-                  </select>
-                </label>
-                <label className="grid gap-1 text-sm">
-                  {t.search}
-                  <input type="search" value={query} onChange={event=>setQuery(event.target.value)}
-                    placeholder={t.searchPlaceholder} className="desk-input" />
-                </label>
-                <div className="desk-filters" role="group" aria-label={t.filters}>
-                  {(quickScope ? filters : ['全部','已收藏']).map(label=><button key={label} aria-pressed={label===filter} onClick={()=>setFilter(label)}
-                    className={button}>{localTerm(label,locale)}</button>)}
-                </div>
-                {quickScope && <p className="mb-2 text-xs text-neutral-600">{t.quickPair}</p>}
-                <div className="desk-example-list desk-example-scroll">
-                  {visible.map(item=><article key={item.id} className="desk-example">
-                    <button className="desk-example-load" onClick={()=>loadCase(item)}>
-                      <span className="font-mono text-xs">{item.id} · {item.preview}</span>
-                      <strong>{localTerm(item.title,locale)}</strong>
-                    </button>
-                    <button className={button+' desk-save'} aria-label={t.save+' '+localTerm(item.title,locale)} aria-pressed={saved.includes(item.id)}
-                      onClick={()=>setSaved(previous=>previous.includes(item.id)?previous.filter(id=>id!==item.id):[...previous,item.id])}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill={saved.includes(item.id)?'currentColor':'none'} stroke="currentColor" strokeWidth="1.5"><path d="M6 4h12v16l-6-4-6 4z" /></svg>
-                    </button>
-                  </article>)}
-                </div>
-                {!visible.length && <p className="py-2 text-sm text-neutral-600">{t.noCases}</p>}
+            <div className="desk-sidebar-tabs" role="tablist" aria-label={t.sources} onKeyDown={switchSidebarTab}>
+              {sidebarTabs.map(tab => <button key={tab} type="button" role="tab" id={'desk-tab-'+tab}
+                aria-controls={'desk-panel-'+tab} aria-selected={sidebarTab===tab}
+                aria-describedby={tab==='domain' && knownBuyerDomain.trim() ? 'desk-domain-set' : undefined}
+                tabIndex={sidebarTab===tab ? 0 : -1} onClick={()=>setSidebarTab(tab)}>
+                {t[tab+'Tab']}
+                {tab==='domain' && knownBuyerDomain.trim() && <span className="desk-domain-dot" aria-hidden="true" />}
+              </button>)}
+            </div>
+            <span id="desk-domain-set" hidden>{t.domainSet}</span>
+            <div id="desk-panel-mail" role="tabpanel" aria-labelledby="desk-tab-mail" hidden={sidebarTab !== 'mail'}>
+              <Mailbox onChoose={chooseMail} onActionStateChange={setMailDraftAction} draftSource={analysis?.source}
+                draft={draftText} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
+            </div>
+            <section id="desk-panel-samples" role="tabpanel" aria-labelledby="desk-tab-samples"
+              hidden={sidebarTab !== 'samples'} className={frame+' desk-library'}>
+              <label className="grid gap-1 text-sm mb-3">
+                {t.sampleScope}
+                <select className="desk-input" value={sampleScope} onChange={event=>{
+                  setSampleScope(event.target.value);
+                  setFilter('全部');
+                }}>
+                  <option value="quick">{t.quickCases}</option>
+                  <optgroup label={t.multilingualSamples}>
+                    <option value="all">{t.allLanguages} · {multilingualCases.length}</option>
+                    {Object.entries(sampleLanguages).map(([code,label])=><option key={code} value={code}>{label}</option>)}
+                  </optgroup>
+                </select>
+              </label>
+              <label className="grid gap-1 text-sm">
+                {t.search}
+                <input type="search" value={query} onChange={event=>setQuery(event.target.value)}
+                  placeholder={t.searchPlaceholder} className="desk-input" />
+              </label>
+              <div className="desk-filters" role="group" aria-label={t.filters}>
+                {(quickScope ? filters : ['全部','已收藏']).map(label=><button key={label} aria-pressed={label===filter} onClick={()=>setFilter(label)}
+                  className={button}>{localTerm(label,locale)}</button>)}
               </div>
-            </details>
-            <details className={frame+' desk-library desk-domain'}>
-              <summary>{t.buyerDomainOptions}</summary>
-              <label className="desk-library-content grid gap-1.5">
+              {quickScope && <p className="mb-2 text-xs text-neutral-600">{t.quickPair}</p>}
+              <div className="desk-example-list desk-example-scroll desk-thin-scroll">
+                {visible.map(item=><article key={item.id} className="desk-example">
+                  <button className="desk-example-load" onClick={()=>loadCase(item)}>
+                    <span className="font-mono text-xs">{item.id} · {item.preview}</span>
+                    <strong>{localTerm(item.title,locale)}</strong>
+                  </button>
+                  <button className={button+' desk-save'} aria-label={t.save+' '+localTerm(item.title,locale)} aria-pressed={saved.includes(item.id)}
+                    onClick={()=>setSaved(previous=>previous.includes(item.id)?previous.filter(id=>id!==item.id):[...previous,item.id])}>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill={saved.includes(item.id)?'currentColor':'none'} stroke="currentColor" strokeWidth="1.5"><path d="M6 4h12v16l-6-4-6 4z" /></svg>
+                  </button>
+                </article>)}
+              </div>
+              {!visible.length && <p className="py-2 text-sm text-neutral-600">{t.noCases}</p>}
+            </section>
+            <section id="desk-panel-domain" role="tabpanel" aria-labelledby="desk-tab-domain"
+              hidden={sidebarTab !== 'domain'} className={frame+' desk-library desk-domain'}>
+              <h2 className="mb-2 text-sm font-semibold text-neutral-900">{t.buyerDomainOptions}</h2>
+              <label className="grid gap-1.5">
                 {t.knownBuyerDomain}
                 <input value={knownBuyerDomain} maxLength={253} autoCapitalize="none" spellCheck={false} placeholder="example.com"
                   className="desk-input"
                   onChange={event=>{setKnownBuyerDomain(event.target.value);setAnalysis(null);setValidation('');setMessage('');}} />
               </label>
-            </details>
+            </section>
           </aside>
           <div className="desk-main">
             <section className="desk-intro">
@@ -470,7 +515,7 @@ export default function App() {
               <textarea id="inquiry" ref={input} rows={5} maxLength={5000} value={inquiry}
                 onChange={event=>edit(event.target.value)} placeholder={t.placeholder}
                 aria-invalid={Boolean(validation)} aria-describedby={validation ? 'inquiry-error' : undefined}
-                className="desk-input desk-inquiry" />
+                className="desk-input desk-inquiry desk-autosize desk-thin-scroll" />
               <div className="desk-actions">
                 <button className={button+' desk-primary'} type="submit" disabled={reviewing}>{reviewing ? t.reviewing : t.run}</button>
                 <button className={button} type="button" onClick={()=>loadCase(example)}>{t.load}</button>
@@ -599,7 +644,7 @@ export default function App() {
                   {analysis && editingDraft && <>
                     <label className="mt-3 grid gap-1 text-sm">
                       {t.draftInput}
-                      <textarea className="desk-input desk-draft-input" autoFocus rows={8} maxLength={10000}
+                      <textarea ref={draftInput} className="desk-input desk-draft-input desk-autosize desk-thin-scroll" autoFocus rows={5} maxLength={10000}
                         value={draftBuffer} lang={lang==='zh' ? 'zh-CN' : lang}
                         aria-invalid={Boolean(draftError)} aria-describedby={draftError ? 'draft-edit-error' : undefined}
                         onChange={event=>{setDraftBuffer(event.target.value);setDraftError(null);}} />

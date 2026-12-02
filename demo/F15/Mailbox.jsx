@@ -31,6 +31,7 @@ export default function Mailbox({onChoose, onActionStateChange, draftSource, dra
   const [address,setAddress] = useState('');
   const [code,setCode] = useState('');
   const [token,setToken] = useState('');
+  const [autoConnecting,setAutoConnecting] = useState(true);
   const [items,setItems] = useState([]);
   const [selected,setSelected] = useState(null);
   const [status,setStatus] = useState('');
@@ -53,6 +54,30 @@ export default function Mailbox({onChoose, onActionStateChange, draftSource, dra
     setCanDraft(false);
     setLoading(false);
   },[]);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function connectConfiguredMailbox() {
+      try {
+        const result = await request('connect',{auto:true},'',controller.signal);
+        if (controller.signal.aborted || result.configured === false) return;
+        if (result.token) {
+          if (result.address) setAddress(result.address);
+          setCanDraft(Boolean(result.canDraft));
+          setToken(result.token);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) setStatus(error.message);
+      } finally {
+        if (!controller.signal.aborted) setAutoConnecting(false);
+      }
+    }
+    // Defer the request so a discarded effect can cancel before opening a session.
+    const timer = setTimeout(connectConfiguredMailbox, 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, []);
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
@@ -140,7 +165,8 @@ export default function Mailbox({onChoose, onActionStateChange, draftSource, dra
   const statusText = errors[statusCode] ?? status;
   return <section className="desk-card desk-mailbox">
     <div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-bold">{en ? 'QQ Mail' : 'QQ 邮箱'}</h2><p className="mt-1 text-xs text-neutral-500">{en ? 'Select a message and prepare a reply' : '选择询盘，体检后写入草稿箱'}</p></div>{token && <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800"><span className="size-1.5 rounded-full bg-emerald-600" />{en ? 'Connected' : '已连接'}</span>}</div>
-    {!token ? <form className="desk-mail-form" onSubmit={event=>{
+    {autoConnecting ? <p role="status" className="desk-mail-status">{en ? 'Connecting configured mailbox…' : '正在自动连接邮箱…'}</p>
+      : !token ? <form className="desk-mail-form" onSubmit={event=>{
       event.preventDefault();
       run(async()=>{
         const result=await request('connect',{address,code});
@@ -171,13 +197,13 @@ export default function Mailbox({onChoose, onActionStateChange, draftSource, dra
         {visible.length === 0 ? <p className="border-t border-neutral-100 px-4 py-6 text-sm text-neutral-500">
           {items.length ? (en ? 'No messages match this filter.' : '没有符合筛选条件的邮件。') : (en ? 'Recent messages will appear here.' : '最近邮件将显示在这里。')}
         </p> :
-          <ul className="max-h-72 overflow-y-auto border-t border-neutral-100">
+          <ul className="desk-thin-scroll max-h-[340px] min-w-0 max-w-full overflow-x-hidden overflow-y-auto border-t border-neutral-100">
             {visible.map(item => {
               const sender = displaySender(item.from);
               const active = selected?.uid === item.uid;
-              return <li key={item.uid} className="border-b border-neutral-100 last:border-b-0">
+              return <li key={item.uid} className="min-w-0 max-w-full overflow-hidden border-b border-neutral-100 last:border-b-0">
                 <button type="button" aria-pressed={active} onClick={()=>choose(item)} disabled={busy}
-                  className="desk-mail-row group flex min-h-[64px] w-full items-start gap-2 px-3 py-2 text-left">
+                  className="desk-mail-row group flex min-h-[64px] w-full min-w-0 max-w-full overflow-hidden items-start gap-2 px-3 py-2 text-left">
                   <span aria-hidden="true" className={'mt-0.5 grid size-8 shrink-0 place-items-center rounded-md text-xs font-semibold '+(active?'bg-[#d9e8da] text-[#305641]':'bg-neutral-100 text-neutral-600')}>{sender.name.trim().slice(0,1).toUpperCase() || '·'}</span>
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-baseline justify-between gap-3">
@@ -194,9 +220,9 @@ export default function Mailbox({onChoose, onActionStateChange, draftSource, dra
             })}
           </ul>}
       </div>
-      {selected && <div className="mt-3 grid gap-2 rounded-lg bg-[#f0f4ed] px-3 py-2">
-        <p className="min-w-0 text-sm text-neutral-700 [overflow-wrap:anywhere]"><span className="text-neutral-500">{en ? 'Selected' : '已选择'} · </span><span className="font-medium break-words">{selected.subject || (en ? '(No subject)' : '（无主题）')}</span></p>
-        <button className={button} disabled={!canWrite} onClick={writeDraft}>{en ? 'Save reply to Drafts' : '写入邮箱草稿箱'}</button>
+      {selected && <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-[#f0f4ed] px-2 py-1">
+        <p className="min-w-0 flex-1 truncate text-xs text-neutral-700" title={selected.subject}><span className="text-neutral-500">{en ? 'Selected' : '已选择'} · </span><span className="font-medium">{selected.subject || (en ? '(No subject)' : '（无主题）')}</span></p>
+        <button className={button+' text-xs'} disabled={!canWrite} onClick={writeDraft}>{en ? 'Save reply to Drafts' : '写入邮箱草稿箱'}</button>
         {(saved || unconfirmed) && <a href="https://mail.qq.com/" target="_blank" rel="noreferrer" className="text-xs underline">
           {en ? 'Open QQ Mail ↗' : '打开 QQ 邮箱 ↗'}
         </a>}

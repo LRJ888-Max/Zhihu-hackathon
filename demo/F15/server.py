@@ -119,11 +119,18 @@ def drafts_folder(client):
 
 
 def connect_mailbox(data):
-    address, code = data.get('address'), data.get('code')
+    auto = data.get('auto') is True
+    if auto:
+        address = os.environ.get('QQ_MAIL_ADDRESS', '')
+        code = os.environ.get('QQ_MAIL_AUTH_CODE', '')
+    else:
+        address, code = data.get('address'), data.get('code')
     if not isinstance(address, str) or not isinstance(code, str):
         raise ValueError('请输入 QQ 邮箱和授权码')
     address = address.strip()
     code = ''.join(code.split())
+    if auto and (not address or not code):
+        return {'configured': False}
     if not re.fullmatch(r'[a-z0-9][a-z0-9._+-]{0,63}@qq\.com', address, re.I) or not 1 <= len(code) <= 256:
         raise ValueError('请输入 QQ 邮箱和授权码')
     account = (address, code)
@@ -134,7 +141,10 @@ def connect_mailbox(data):
             can_draft = False
         else:
             can_draft = True
-    return {'token': mail_sessions.open(account), 'canDraft': can_draft}
+    result = {'token': mail_sessions.open(account), 'canDraft': can_draft}
+    if auto:
+        result.update(configured=True, address=address)
+    return result
 
 
 def list_messages(session):
