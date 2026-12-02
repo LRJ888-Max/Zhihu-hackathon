@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {interfaceCopy} from '../F11/locale.js';
 
 const inboxFilters = [['all','全部','All'], ['pending','待处理','Pending'], ['processed','已处理','Processed']];
@@ -28,42 +29,100 @@ async function request(path, data, key='', signal) {
   return result;
 }
 
-const channels = [['qq','QQ 邮箱','QQ Mail'], ['gmail','Gmail','Gmail'], ['whatsapp','WhatsApp','WhatsApp']];
-const emptyAccount = {address:'', code:'', token:'', items:[], selected:null, canDraft:false,
+export const mailChannels = [['qq','QQ 邮箱','QQ Mail'], ['gmail','Gmail','Gmail'], ['custom','其他 / 企业邮箱','Other / IMAP'], ['whatsapp','WhatsApp','WhatsApp']];
+const customImap = new Map([
+  ['163.com','imap.163.com'], ['126.com','imap.126.com'], ['yeah.net','imap.yeah.net'],
+  ['foxmail.com','imap.qq.com'], ['sina.com','imap.sina.com'], ['sina.cn','imap.sina.com'],
+  ['sohu.com','imap.sohu.com'], ['aliyun.com','imap.aliyun.com'], ['yahoo.com','imap.mail.yahoo.com'],
+  ['icloud.com','imap.mail.me.com'], ['me.com','imap.mail.me.com'],
+  ['zoho.com','imap.zoho.com'], ['zohomail.com','imap.zoho.com']
+]);
+const customWebmail = new Map([
+  ['163.com','https://mail.163.com/'], ['126.com','https://mail.126.com/'],
+  ['yeah.net','https://www.yeah.net/'], ['aliyun.com','https://mail.aliyun.com/'],
+  ['exmail.qq.com','https://exmail.qq.com/'], ['qiye.aliyun.com','https://qiye.aliyun.com/'],
+  ['zoho.com','https://mail.zoho.com/'], ['zohomail.com','https://mail.zoho.com/']
+]);
+const emptyAccount = {address:'', code:'', imapHost:'', resolvedHost:'', token:'', items:[], selected:null, canDraft:false,
   processed:[], manualDisconnect:false, status:'', autoConnecting:true};
-export const draftUrls = {qq:'https://mail.qq.com/', gmail:'https://mail.google.com/mail/#drafts'};
+const draftUrls = {qq:'https://mail.qq.com/', gmail:'https://mail.google.com/mail/#drafts'};
 
-export default function Mailbox({onChoose, onActionStateChange, draftSource, draft, editingDraft, locale}) {
+export default function Mailbox({onChoose, onActionStateChange, draftSource, draft, editingDraft, locale, shortcutTarget, onOpenInbox}) {
   const [channel,setChannel] = useState('qq');
   const [whatsAppOpened,setWhatsAppOpened] = useState(false);
   const [waConnected,setWaConnected] = useState(false);
-  const [accounts,setAccounts] = useState({qq:emptyAccount,gmail:emptyAccount});
+  const [accounts,setAccounts] = useState({qq:emptyAccount,gmail:emptyAccount,custom:emptyAccount});
   const updateAccount = useCallback((provider, change)=>{
     setAccounts(previous=>({...previous,[provider]:{...previous[provider],
       ...(typeof change === 'function' ? change(previous[provider]) : change)}}));
   },[]);
   const en = locale === 'en';
-  return <section className="desk-card desk-mailbox min-w-0 max-w-full overflow-hidden">
-    <div className="desk-mail-channels" role="group" aria-label={en ? 'Inbox channels' : '收件通道'}>
-      {channels.map(([id,zh,label])=><button key={id} type="button" className="desk-button" aria-pressed={channel===id}
-        onClick={()=>{
-          setChannel(id);
-          if (id==='whatsapp') setWhatsAppOpened(true);
-        }}>{en ? label : zh}{(id === 'whatsapp' ? waConnected : Boolean(accounts[id]?.token)) && <span className="desk-mail-online"
-          role="img" aria-label={en ? 'Connected' : '已连接'}/>}</button>)}
+  const [countTarget,setCountTarget] = useState(null);
+  const channelSelect = useRef(null);
+  const isConnected = id=>id === 'whatsapp' ? waConnected : Boolean(accounts[id].token);
+
+  function selectChannel(id) {
+    setChannel(id);
+    if (id==='whatsapp') setWhatsAppOpened(true);
+  }
+
+  return <section className="desk-mailbox">
+    <div className="desk-inbox-heading">
+      <h2>{en ? 'Inbox' : '收件箱'}</h2>
+      <span ref={setCountTarget} />
     </div>
-    {channels.slice(0,2).map(([provider,zh,label])=><div key={provider} hidden={channel!==provider}>
+    <label className="desk-channel-select">
+      <span className="desk-mail-online" data-online={isConnected(channel)} aria-hidden="true" />
+      <select ref={channelSelect} aria-label={en ? 'Inbox channel' : '收件通道'} value={channel}
+        onChange={event=>selectChannel(event.target.value)}>
+        {mailChannels.map(([id,zh,label])=><option key={id} value={id}>{en ? label : zh}</option>)}
+      </select>
+    </label>
+    {mailChannels.filter(([id])=>id!=='whatsapp').map(([provider,zh,label])=><div key={provider} hidden={channel!==provider} className="desk-inbox-channel">
       <EmailInbox provider={provider} label={en ? label : zh} account={accounts[provider]} updateAccount={updateAccount}
+        countTarget={channel===provider ? countTarget : null}
         {...{onChoose,onActionStateChange,draftSource,draft,editingDraft,locale}}/>
     </div>)}
-    {whatsAppOpened && <div hidden={channel!=='whatsapp'}>
-      <WhatsAppInbox onChoose={onChoose} locale={locale} onConnectedChange={setWaConnected}/>
+    {whatsAppOpened && <div hidden={channel!=='whatsapp'} className="desk-inbox-channel">
+      <WhatsAppInbox onChoose={onChoose} locale={locale} onConnectedChange={setWaConnected}
+        countTarget={channel==='whatsapp' ? countTarget : null}/>
     </div>}
+    {shortcutTarget && createPortal(mailChannels.filter(([id])=>id!==channel).map(([id,zh,label])=>
+      <button key={id} type="button" onClick={()=>{
+        selectChannel(id);
+        onOpenInbox();
+        requestAnimationFrame(()=>channelSelect.current?.focus({preventScroll:true}));
+      }}>
+        {isConnected(id) && <span className="desk-mail-online" data-online="true" role="img" aria-label={en ? 'Connected' : '已连接'} />}
+        {id==='custom' ? (en ? 'IMAP' : '企业邮') : en ? label : zh}
+      </button>
+    ),shortcutTarget)}
   </section>;
 }
 
-function EmailInbox({provider, label, account, updateAccount, onChoose, onActionStateChange, draftSource, draft, editingDraft, locale}) {
-  const {address,code,token,autoConnecting,items,selected,status,canDraft,processed,manualDisconnect} = account;
+function InboxFilters({filter, setFilter, en}) {
+  return <div className="desk-inbox-filters" role="group" aria-label={en ? 'Inbox filter' : '收件箱筛选'}>
+    {inboxFilters.map(([id,zh,label])=><button type="button" key={id} aria-pressed={id===filter}
+      onClick={()=>setFilter(id)}>{en ? label : zh}</button>)}
+  </div>;
+}
+
+function InboxRow({item, sender, contact, subject, status, active, busy, onChoose, locale}) {
+  const date = new Date(item.date);
+  return <li>
+    <button type="button" aria-pressed={active} onClick={onChoose} disabled={busy} className="desk-mail-row">
+      <span className="desk-mail-row-heading">
+        <strong className="truncate" title={contact}>{sender}</strong>
+        <time dateTime={Number.isNaN(date.getTime()) ? undefined : date.toISOString()}>{displayDate(item.date,locale)}</time>
+      </span>
+      <span className="desk-mail-subject truncate">{subject}</span>
+      <span className="desk-mail-row-status truncate" title={status}>{status}</span>
+    </button>
+  </li>;
+}
+
+function EmailInbox({provider, label, account, updateAccount, onChoose, onActionStateChange, draftSource, draft, editingDraft, locale, countTarget}) {
+  const {address,code,imapHost,resolvedHost,token,autoConnecting,items,selected,status,canDraft,processed,manualDisconnect} = account;
   const update = useCallback(change=>updateAccount(provider,change),[provider,updateAccount]);
   const [busy,setBusy] = useState(false);
   const [loading,setLoading] = useState(false);
@@ -71,10 +130,18 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
   const [filter,setFilter] = useState('all');
   const running = useRef(false);
   const en = locale === 'en';
+  const t = interfaceCopy(locale);
   const button = 'desk-button';
   const gmail = provider==='gmail';
+  const custom = provider==='custom';
+  const mailDomain = address.trim().toLowerCase().split('@')[1];
+  const detectedHost = customImap.get(mailDomain);
+  const draftUrl = custom ? customWebmail.get(resolvedHost?.replace(/^imap\./,'')) ?? customWebmail.get(mailDomain)
+    : draftUrls[provider];
+  const savedStatus = custom ? (draftUrl ? t.mailDraftSaved : t.customDraftSavedInClient)
+    : (en ? 'Draft saved. Check '+label+' Drafts.' : '草稿已写入，请在 '+label+' 草稿箱核对。');
   const clearConnection = useCallback(()=>{
-    update({token:'',code:'',selected:null,items:[],processed:[],canDraft:false});
+    update({token:'',code:'',resolvedHost:'',selected:null,items:[],processed:[],canDraft:false});
     setFilter('all');
     setLoading(false);
   },[update]);
@@ -85,7 +152,8 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
       try {
         const result = await request('connect',{auto:true,provider},'',controller.signal);
         if (!controller.signal.aborted && result.configured) {
-          update({address:result.address,canDraft:result.canDraft,token:result.token});
+          update({address:result.address,canDraft:result.canDraft,token:result.token,
+            ...(provider==='custom' && {resolvedHost:result.imapHost})});
         }
       } catch (error) {
         if (!controller.signal.aborted) update({status:error.message});
@@ -166,16 +234,16 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
     run(async()=>{
       const receipt = await request('draft',{uid,body:draft},token);
       if (receipt?.ok !== true) throw new Error('MAIL_DRAFT_UNCONFIRMED');
-      update(previous=>({processed:[...previous.processed,uid],status:en ? 'Draft saved. Check '+label+' Drafts.' : '草稿已写入，请在 '+label+' 草稿箱核对。'}));
+      update(previous=>({processed:[...previous.processed,uid],status:savedStatus}));
     },uid);
-  },[canWrite, selected, run, draft, token, en, label, update]);
+  },[canWrite, selected, run, draft, token, savedStatus, update]);
   const hasSelection = Boolean(token && selected);
   useEffect(()=>{
     if (draftSource?.provider === provider) {
       onActionStateChange?.({visible:hasSelection, canWrite, busy, saved, unconfirmed,
-        source:selected, provider, matchesSelection:draftMatchesSelection, writeDraft});
+        source:selected, provider, draftUrl, matchesSelection:draftMatchesSelection, writeDraft});
     }
-  },[onActionStateChange, draftSource, provider, selected, hasSelection, canWrite, busy, saved, unconfirmed, draftMatchesSelection, writeDraft]);
+  },[onActionStateChange, draftSource, provider, selected, hasSelection, canWrite, busy, saved, unconfirmed, draftUrl, draftMatchesSelection, writeDraft]);
   const errors = {
     MAIL_SESSION_EXPIRED:en ? 'Mailbox disconnected. Reconnect or paste an inquiry.' : '邮箱连接已断开，可重新连接或手动粘贴询盘。',
     MAIL_SERVICE_UNAVAILABLE:en ? 'Local mailbox service is unavailable.' : '本机邮箱服务没有正常响应。',
@@ -187,66 +255,57 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
   const statusCode = status === 'Failed to fetch' ? 'MAIL_SERVICE_UNAVAILABLE' : status;
   const statusText = errors[statusCode] ?? status;
   return <>
+    {countTarget && createPortal(visible.length+' '+(en ? (visible.length===1 ? 'message' : 'messages') : '封'),countTarget)}
     {autoConnecting ? <p role="status" className="desk-mail-status">{en ? 'Connecting configured mailbox…' : '正在自动连接邮箱…'}</p>
       : !token ? <form className="desk-mail-form" onSubmit={event=>{
       event.preventDefault();
       run(async()=>{
-        const result=await request('connect',{address,code,provider});
-        update({canDraft:result.canDraft,token:result.token,code:'',status:''});
+        const result=await request('connect',{address,code,provider,...(custom && {imapHost})});
+        update({canDraft:result.canDraft,token:result.token,code:'',status:'',
+          ...(custom && {address,imapHost,resolvedHost:result.imapHost})});
       });
     }}>
-      <label>{en ? 'Email' : '邮箱地址'}<input required type="email" value={address} onChange={event=>update({address:event.target.value})} className="desk-input" /></label>
-      <label>{gmail ? (en ? 'Google App password' : 'Google 应用专用密码') : (en ? 'Authorization code' : '授权码')}<input required type="password" autoComplete="off" value={code} onChange={event=>update({code:event.target.value})} className="desk-input" /></label>
+      <label>{en ? 'Email' : '邮箱地址'}<input required type="email" value={address} placeholder={custom ? 'sales@163.com / export@company.com' : undefined} onChange={event=>update({address:event.target.value})} className="desk-input" /></label>
+      {custom && <label>{t.customImapLabel}<input type="text" value={imapHost} autoCapitalize="none" spellCheck={false}
+        placeholder={detectedHost ? t.customImapDetected.replace('{host}',detectedHost) : t.customImapExample}
+        onChange={event=>update({imapHost:event.target.value})} className="desk-input" /></label>}
+      <label>{custom ? t.customMailCredential : gmail ? (en ? 'Google App password' : 'Google 应用专用密码') : (en ? 'Authorization code' : '授权码')}<input required type="password" autoComplete="off" value={code} onChange={event=>update({code:event.target.value})} className="desk-input" /></label>
+      {custom && <p className="text-xs text-neutral-500">{t.customImapHelp}</p>}
       {gmail && <p className="text-xs text-neutral-500">{en
         ? 'Enable Google 2-Step Verification and generate a 16-character App password. This device needs access to imap.gmail.com:993.'
         : '请先开启 Google 两步验证并生成 16 位应用专用密码，确认本机可访问 imap.gmail.com:993。'}</p>}
       <button disabled={busy} className={button}>{en ? 'Connect' : '连接邮箱'}</button>
     </form> : <>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button className={button} disabled={busy || loading} onClick={()=>{update({status:''});setRefresh(refresh+1);}}>{loading ? (en ? 'Syncing…' : '正在同步…') : (en ? 'Refresh inbox' : '刷新收件箱')}</button>
-        <button className={button} disabled={busy} onClick={()=>run(async()=>{await request('disconnect',{},token);clearConnection();update({manualDisconnect:true,status:en ? 'Disconnected.' : '已断开。'});})}>{en ? 'Disconnect' : '断开连接'}</button>
+      <div className="desk-inbox-status">
+        <span>{t.waLinked}</span>
+        <button className="desk-text-button" disabled={busy} onClick={()=>run(async()=>{
+          await request('disconnect',{},token);
+          clearConnection();
+          update({manualDisconnect:true,status:en ? 'Disconnected.' : '已断开。'});
+        })}>{en ? 'Disconnect' : '断开'}</button>
+        <button className="desk-text-button desk-inbox-refresh" disabled={busy || loading} onClick={()=>{update({status:''});setRefresh(refresh+1);}}>
+          {loading ? (en ? 'Syncing…' : '正在同步…') : (en ? '↻ Refresh inbox' : '↻ 刷新收件箱')}
+        </button>
       </div>
-      <div className="mt-3 overflow-hidden rounded-xl border border-[#e5e7eb]">
-        <div className="flex items-center justify-between gap-2 bg-[#fafafa] px-3 py-2">
-          <div><h3 className="text-sm font-semibold text-neutral-900">{en ? 'Inbox' : '收件箱'}</h3>
-            <p className="mt-0.5 text-xs text-neutral-500">{en ? 'Select a message to review' : '选择一封邮件开始体检'}</p></div>
-          <span className="shrink-0 whitespace-nowrap rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs text-neutral-500">{visible.length} {en ? 'messages' : '封'}</span>
-        </div>
-        {items.length > 0 && <div className="desk-filters px-3" role="group" aria-label={en ? 'Inbox filter' : '收件箱筛选'}>
-          {inboxFilters.map(([id,zh,label])=><button type="button" key={id} aria-pressed={id===filter} className={button}
-            onClick={()=>setFilter(id)}>{en ? label : zh}</button>)}
-        </div>}
-        {visible.length === 0 ? <p className="border-t border-neutral-100 px-4 py-6 text-sm text-neutral-500">
-          {items.length ? (en ? 'No messages match this filter.' : '没有符合筛选条件的邮件。') : (en ? 'Recent messages will appear here.' : '最近邮件将显示在这里。')}
-        </p> :
-          <ul className="desk-thin-scroll max-h-[340px] min-w-0 max-w-full overflow-x-hidden overflow-y-auto border-t border-neutral-100">
-            {visible.map(item => {
-              const sender = displaySender(item.from);
-              const active = selected?.uid === item.uid;
-              return <li key={item.uid} className="min-w-0 max-w-full overflow-hidden border-b border-neutral-100 last:border-b-0">
-                <button type="button" aria-pressed={active} onClick={()=>choose(item)} disabled={busy}
-                  className="desk-mail-row group flex min-h-[64px] w-full min-w-0 max-w-full overflow-hidden items-start gap-2 px-3 py-2 text-left">
-                  <span aria-hidden="true" className={'mt-0.5 grid size-8 shrink-0 place-items-center rounded-md text-xs font-semibold '+(active?'bg-[#d9e8da] text-[#305641]':'bg-neutral-100 text-neutral-600')}>{sender.name.trim().slice(0,1).toUpperCase() || '·'}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 items-baseline justify-between gap-3">
-                      <span className="truncate text-sm font-semibold leading-4 text-neutral-900">{sender.name}</span>
-                      <time className="shrink-0 text-xs leading-4 text-neutral-500" dateTime={Number.isNaN(new Date(item.date).getTime()) ? undefined : new Date(item.date).toISOString()}>{displayDate(item.date,locale)}</time>
-                    </span>
-                    <span className="block truncate text-sm leading-4 text-neutral-800">{item.subject || (en ? '(No subject)' : '（无主题）')}</span>
-                    <span className="block text-xs leading-3.5 text-neutral-500">{item.unconfirmed ? (en ? 'Check Drafts' : '草稿待核对') : isProcessed(item) ? (en ? 'Draft saved' : '已处理') : (en ? 'Pending' : '待处理')}{item.threadSize > 1 && (' · '+item.threadSize+(en ? ' messages in thread' : ' 封会话邮件'))}</span>
-                    {sender.address && <span className="block truncate text-xs leading-3.5 text-neutral-500">{sender.address}</span>}
-                  </span>
-                  <span aria-hidden="true" className="mt-1 shrink-0 text-sm text-neutral-400">{active ? '✓' : '›'}</span>
-                </button>
-              </li>;
-            })}
-          </ul>}
-      </div>
-      {selected && <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-[#f0f4ed] px-2 py-1">
+      {items.length > 0 && <InboxFilters {...{filter,setFilter,en}} />}
+      {visible.length ? <ul className="desk-inbox-list desk-thin-scroll">
+        {visible.map(item => {
+          const sender = displaySender(item.from);
+          const rowStatus = item.unconfirmed ? (en ? 'Check Drafts' : '草稿待核对')
+            : isProcessed(item) ? (en ? 'Processed' : '已处理') : (en ? 'Pending' : '待处理');
+          const thread = item.threadSize > 1 ? ' · '+item.threadSize+(en ? ' messages in thread' : ' 封会话邮件') : '';
+          return <InboxRow key={item.uid} item={item} sender={sender.name} contact={sender.address}
+            subject={item.subject || (en ? '(No subject)' : '（无主题）')} status={rowStatus+thread}
+            active={selected?.uid===item.uid} busy={busy} onChoose={()=>choose(item)} locale={locale} />;
+        })}
+      </ul> : <p className="desk-inbox-empty">
+        {items.length ? (en ? 'No messages match this filter.' : '没有符合筛选条件的邮件。') : (en ? 'Recent messages will appear here.' : '最近邮件将显示在这里。')}
+      </p>}
+      {selected && <div className="desk-mail-selection">
         <p className="min-w-0 flex-1 truncate text-xs text-neutral-700" title={selected.subject}><span className="text-neutral-500">{en ? 'Selected' : '已选择'} · </span><span className="font-medium">{selected.subject || (en ? '(No subject)' : '（无主题）')}</span></p>
         <button className={button+' text-xs'} disabled={!canWrite} onClick={writeDraft}>{en ? 'Save reply to Drafts' : '写入邮箱草稿箱'}</button>
-        {(saved || unconfirmed) && <a href={draftUrls[provider]} target="_blank" rel="noreferrer" className="text-xs underline">
-          {en ? 'Open '+label+' ↗' : '打开 '+label+' ↗'}
+        {(saved || unconfirmed) && draftUrl && <a href={draftUrl} target="_blank" rel="noreferrer" className="text-xs underline">
+          {custom ? (saved ? t.openCustomMailToSend : t.openCustomMailToCheck) : (en ? 'Open '+label+' ↗' : '打开 '+label+' ↗')}
         </a>}
         {!canDraft && <p className="w-full text-xs text-neutral-500">{en ? 'Drafts folder is unavailable. Copy the generated reply.' : '未识别到可用的草稿箱，请复制生成的回复。'}</p>}
         {!draft && <p className="w-full text-xs text-neutral-500">{editingDraft
@@ -261,10 +320,12 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
   </>;
 }
 
-function WhatsAppInbox({onChoose, locale, onConnectedChange}) {
+function WhatsAppInbox({onChoose, locale, onConnectedChange, countTarget}) {
   const [inbox,setInbox] = useState(null);
   const [status,setStatus] = useState(false);
   const [busy,setBusy] = useState(false);
+  const [filter,setFilter] = useState('all');
+  const [selected,setSelected] = useState(null);
   const pending = useRef(null);
   const en = locale === 'en';
   const t = interfaceCopy(locale);
@@ -315,6 +376,7 @@ function WhatsAppInbox({onChoose, locale, onConnectedChange}) {
   },[load,interval]);
 
   function choose(item) {
+    setSelected(item.uid);
     onChoose({...item,provider:'whatsapp'});
   }
 
@@ -324,26 +386,27 @@ function WhatsAppInbox({onChoose, locale, onConnectedChange}) {
   const tail = account?.phone ? '•••• '+account.phone.slice(-4) : '';
   const label = item=>item.name || item.phone || t.waUnknownSender;
 
-  return <div className="min-w-0 max-w-full overflow-hidden">
-    {connected && <div className="mt-2 flex min-w-0 max-w-full items-center justify-end gap-2 overflow-hidden text-xs">
-      {account?.name && <span title={account.name} className="truncate text-neutral-600">{account.name}</span>}
-      {tail && <span className="shrink-0 text-neutral-600">{tail}</span>}
-      <span role="status" className="shrink-0 rounded-full bg-emerald-50 px-2 py-1 text-emerald-800">• {t.waLinked}</span>
+  const items = inbox?.items ?? [];
+  const visible = filter==='all' ? items : items.filter(item=>(item.processed===true)===(filter==='processed'));
+
+  return <>
+    {countTarget && createPortal(visible.length+' '+(en ? (visible.length===1 ? 'message' : 'messages') : '条'),countTarget)}
+    {connected && <div className="desk-inbox-status">
+      <span>{t.waLinked}</span>
+      <button type="button" className="desk-text-button" disabled={busy} onClick={()=>load('qr/disconnect')}>{t.waDisconnect}</button>
+      <button type="button" className="desk-text-button desk-inbox-refresh" disabled={busy} onClick={()=>load('list')}>↻ {t.waRefresh}</button>
     </div>}
-    <div className="mt-2 flex flex-wrap gap-2">
+    {connected && (account?.name || tail) && <p className="desk-mail-status">{[account?.name,tail].filter(Boolean).join(' · ')}</p>}
+    <div className="desk-wa-actions">
       {!waiting && !connected && <button type="button" className="desk-button desk-primary" disabled={busy}
         onClick={()=>load('qr/start')}>{t.waLink}</button>}
-      {connected && <button type="button" className="desk-button" disabled={busy}
-        onClick={()=>load('list')}>{t.waRefresh}</button>}
-      <button type="button" className="desk-button" disabled={busy} onClick={async ()=>{
+      <button type="button" className={connected ? 'desk-text-button' : 'desk-button'} disabled={busy} onClick={async ()=>{
         const result = await load('simulate');
         const item = result?.items.find(message=>message.uid===result.simulatedUid);
         if (item) choose(item);
       }}>{t.waSimulate}</button>
-      {connected && <button type="button" className="desk-button" disabled={busy}
-        onClick={()=>load('qr/disconnect')}>{t.waDisconnect}</button>}
     </div>
-    {waiting && <div className="desk-thin-scroll mt-3 grid min-w-0 max-w-full justify-items-center gap-2 overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-center">
+    {waiting && <div className="desk-wa-qr">
       {inbox?.qrDataUrl ? <>
         <img className="h-auto min-w-0 max-w-full rounded-lg bg-white p-2" src={inbox.qrDataUrl} width="184" height="184" alt={t.waQrImage}/>
         <p className="text-xs text-neutral-600">{t.waScan}</p>
@@ -354,23 +417,14 @@ function WhatsAppInbox({onChoose, locale, onConnectedChange}) {
       </div>
     </div>}
     {(status || bridgeError) && <p role="status" className="desk-mail-status">{status ? t.waLoadFailed : errorText}</p>}
-    {inbox?.items.length ? <ul className="desk-thin-scroll mt-3 max-h-[340px] min-w-0 max-w-full overflow-x-hidden overflow-y-auto rounded-xl border border-neutral-200">
-      {inbox.items.map(item=><li key={item.uid} className="min-w-0 max-w-full overflow-hidden border-b border-neutral-100 last:border-b-0">
-        <button type="button" className="desk-mail-row flex w-full min-w-0 max-w-full items-start gap-2 overflow-hidden px-3 py-2 text-left"
-          onClick={()=>choose(item)}>
-          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-md bg-emerald-50 text-xs font-semibold text-emerald-800">{label(item).slice(0,1).toUpperCase()}</span>
-          <span className="min-w-0 max-w-full flex-1 overflow-hidden">
-            <span className="flex min-w-0 justify-between gap-2">
-              <span className="truncate text-sm font-semibold">{label(item)}</span>
-              <time className="shrink-0 text-xs text-neutral-500" dateTime={item.date}>{displayDate(item.date,locale)}</time>
-            </span>
-            {item.name && item.phone && <span className="block truncate text-xs text-neutral-600">{item.phone}</span>}
-            <span className="block truncate text-sm text-neutral-800">{item.body}</span>
-          </span>
-        </button>
-      </li>)}
-    </ul> : <p className="mt-3 text-sm text-neutral-500">{!inbox
+    {items.length > 0 && <InboxFilters {...{filter,setFilter,en}} />}
+    {visible.length ? <ul className="desk-inbox-list desk-thin-scroll">
+      {visible.map(item=><InboxRow key={item.uid} item={item} sender={label(item)} contact={item.phone}
+        subject={item.body} status={item.processed ? (en ? 'Processed' : '已处理') : (en ? 'Pending' : '待处理')}
+        active={selected===item.uid} onChoose={()=>choose(item)} locale={locale} />)}
+    </ul> : <p className="desk-inbox-empty">{!inbox
       ? (en ? 'Loading messages…' : '正在读取消息…')
+      : items.length ? (en ? 'No messages match this filter.' : '没有符合筛选条件的消息。')
       : (en ? 'No WhatsApp messages yet.' : '暂无 WhatsApp 消息。')}</p>}
     <details className="desk-webhook">
       <summary>{en ? 'Webhook setup' : 'Webhook 配置'}</summary>
@@ -379,5 +433,5 @@ function WhatsAppInbox({onChoose, locale, onConnectedChange}) {
       <p><code>WHATSAPP_VERIFY_TOKEN</code>{inbox?.verifyConfigured && ' ✓'}</p>
       <p><code>WHATSAPP_APP_SECRET</code>{inbox?.secretConfigured && ' ✓'}</p>
     </details>
-  </div>;
+  </>;
 }

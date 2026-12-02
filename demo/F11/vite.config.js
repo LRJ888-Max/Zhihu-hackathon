@@ -20,6 +20,7 @@ const ruleManifest = {
 };
 
 export default defineConfig({
+  envDir:false,
   plugins:[react(),tailwindcss(),ruleManifest],
   server:{
     fs:{allow:[fileURLToPath(new URL('../', import.meta.url))]},

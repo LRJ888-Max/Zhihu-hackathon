@@ -2,6 +2,7 @@ import atexit
 import email
 import hmac
 import imaplib
+import ipaddress
 import json
 import os
 import re
@@ -40,7 +41,23 @@ mail_sessions = MailSessions()
 MAIL_PROVIDERS = {
     'qq': ('imap.qq.com', 'QQ_MAIL_ADDRESS', 'QQ_MAIL_AUTH_CODE'),
     'gmail': ('imap.gmail.com', 'GMAIL_ADDRESS', 'GMAIL_APP_PASSWORD'),
+    'custom': (None, 'CUSTOM_MAIL_ADDRESS', 'CUSTOM_MAIL_AUTH_CODE'),
 }
+NETEASE_IMAP = {domain: 'imap.'+domain for domain in ('163.com', '126.com', 'yeah.net')}
+CUSTOM_IMAP = {
+    **NETEASE_IMAP,
+    'foxmail.com': 'imap.qq.com',
+    'sina.com': 'imap.sina.com',
+    'sina.cn': 'imap.sina.com',
+    'sohu.com': 'imap.sohu.com',
+    'aliyun.com': 'imap.aliyun.com',
+    'yahoo.com': 'imap.mail.yahoo.com',
+    'icloud.com': 'imap.mail.me.com',
+    'me.com': 'imap.mail.me.com',
+    'zoho.com': 'imap.zoho.com',
+    'zohomail.com': 'imap.zoho.com',
+}
+imaplib.Commands.setdefault('ID', ('NONAUTH', 'AUTH', 'SELECTED'))
 WEBHOOK = '/whatsapp/webhook'
 WA_START = '/whatsapp/qr/start'
 WA_DISCONNECT = '/whatsapp/qr/disconnect'
@@ -315,15 +332,76 @@ def simulate_whatsapp():
     return {**whatsapp_inbox(), 'simulatedUid': uid}
 
 
+def domain_name(value, error):
+    try:
+        host = value.encode('idna').decode('ascii').lower().removesuffix('.')
+    except UnicodeError:
+        raise ValueError(error) from None
+    label = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+    if (len(host) > 253 or not re.fullmatch(rf'(?:{label}\.)+{label}', host)
+            or not host.rsplit('.', 1)[1][0].isalpha()):
+        raise ValueError(error)
+    return host
+
+
+def custom_imap_host(address_domain, value):
+    if not isinstance(value, str):
+        raise ValueError('IMAP 服务器须为公网域名，端口只能是 993')
+    value = value.strip()
+    if value:
+        return domain_name(value.removesuffix(':993'), 'IMAP 服务器须为公网域名，端口只能是 993')
+    if address_domain in ('outlook.com', 'hotmail.com', 'live.com', 'msn.com'):
+        raise ValueError('微软个人 Outlook/Hotmail 已停用密码与授权码 IMAP，请改用企业域名邮箱、Gmail 或 QQ 邮箱')
+    if address_domain not in CUSTOM_IMAP:
+        raise ValueError('请填写该企业邮箱的 IMAP 服务器地址（如 imap.exmail.qq.com 或 imap.qiye.aliyun.com）')
+    return CUSTOM_IMAP[address_domain]
+
+
+class PublicIMAPS(imaplib.IMAP4_SSL):
+    def _create_socket(self, timeout):
+        addresses = socket.getaddrinfo(self.host, self.port, type=socket.SOCK_STREAM)
+        if not addresses:
+            raise OSError('IMAP DNS returned no addresses')
+        for _, _, _, _, target in addresses:
+            ip = ipaddress.ip_address(target[0])
+            if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+                ip = ip.ipv4_mapped
+            if (not ip.is_global or ip.is_multicast or ip.is_reserved
+                    or isinstance(ip, ipaddress.IPv6Address) and (ip.is_site_local or ip.sixtofour is not None)):
+                raise ValueError('IMAP 服务器必须仅解析到公网单播 IP')
+        for index, (family, kind, proto, _, target) in enumerate(addresses):
+            # Connect directly to the address returned above. TLS still verifies the hostname.
+            with socket.socket(family, kind, proto) as sock:
+                sock.settimeout(timeout)
+                try:
+                    sock.connect(target)
+                except OSError:
+                    if index == len(addresses)-1:
+                        raise
+                    continue
+                return self.ssl_context.wrap_socket(sock, server_hostname=self.host)
+
+
 @contextmanager
 def connection(account):
-    host = MAIL_PROVIDERS[mailbox_provider(account[0])][0]
-    client = imaplib.IMAP4_SSL(host, 993, timeout=15, ssl_context=ssl.create_default_context())
+    if len(account) == 3:
+        host = account[2]
+        client = PublicIMAPS(host, 993, timeout=15, ssl_context=ssl.create_default_context())
+    else:
+        host = MAIL_PROVIDERS[mailbox_provider(account[0])][0]
+        client = imaplib.IMAP4_SSL(host, 993, timeout=15, ssl_context=ssl.create_default_context())
     try:
         try:
-            client.login(*account)
+            client.login(account[0], account[1])
         except imaplib.IMAP4.error as exc:
             raise MailAuthError from exc
+        if host in NETEASE_IMAP.values():
+            try:
+                client._simple_command('ID', '("name" "kanshan" "version" "1.0" "vendor" "kanshan")')
+            except imaplib.IMAP4.abort:
+                raise
+            except imaplib.IMAP4.error:
+                pass
         yield client
     finally:
         try:
@@ -388,7 +466,8 @@ def drafts_folder(client):
         plain_name = name[1:-1] if name.startswith(b'"') and name.endswith(b'"') else name
         if b'\\drafts' in flags:
             flagged.append(name)
-        if plain_name.lower() in (b'drafts', b'[gmail]/drafts'):
+        if (plain_name.lower() in (b'drafts', b'[gmail]/drafts')
+                or plain_name in (b'&g0l6Pw-', b'&g0l6P3ux-')):
             named.append(name)
     candidates = flagged or named
     if len(candidates) == 1:
@@ -399,8 +478,8 @@ def drafts_folder(client):
 def connect_mailbox(data):
     auto = data.get('auto') is True
     provider = data.get('provider')
-    if provider is not None and provider not in ('qq', 'gmail'):
-        raise ValueError('请选择 QQ 邮箱或 Gmail')
+    if provider is not None and provider not in ('qq', 'gmail', 'custom'):
+        raise ValueError('请选择 QQ 邮箱、Gmail 或其他 / 企业邮箱')
     if auto:
         provider = provider or 'qq'
         _, address_key, code_key = MAIL_PROVIDERS[provider]
@@ -408,18 +487,33 @@ def connect_mailbox(data):
         code = os.environ.get(code_key, '')
     else:
         address, code = data.get('address'), data.get('code')
-    hint = {'qq': '请输入 QQ 邮箱和授权码', 'gmail': '请输入 Gmail 地址和 Google 应用专用密码'}.get(
+    imap_host = os.environ.get('CUSTOM_IMAP_HOST', '') if auto and provider == 'custom' else data.get('imapHost', '')
+    hint = {'qq': '请输入 QQ 邮箱和授权码', 'gmail': '请输入 Gmail 地址和 Google 应用专用密码',
+            'custom': '请输入企业或其他邮箱地址及授权码 / 邮箱密码'}.get(
         provider, '请输入 QQ 邮箱或 Gmail 地址及对应的邮箱授权凭证')
     if not isinstance(address, str) or not isinstance(code, str):
         raise ValueError(hint)
     address = address.strip()
-    code = ''.join(code.split())
-    if auto and (not address or not code):
+    if provider != 'custom':
+        code = ''.join(code.split())
+    if auto and (not address or not code.strip()):
         return {'configured': False}
-    detected = mailbox_provider(address)
-    if not detected or (provider and detected != provider) or not 1 <= len(code) <= 256:
+    if not code.strip() or len(code) > 256:
         raise ValueError(hint)
-    account = (address, code)
+    if provider == 'custom':
+        local, marker, domain = address.rpartition('@')
+        if (not marker or not re.fullmatch(r'[a-z0-9][a-z0-9._+-]{0,63}', local, re.I | re.ASCII)
+                or not code.isascii() or any(ord(char) < 32 or ord(char) == 127 for char in code)):
+            raise ValueError(hint)
+        domain = domain_name(domain, hint)
+        address = local+'@'+domain
+        host = custom_imap_host(domain, imap_host)
+        account = (address, code, host)
+    else:
+        detected = mailbox_provider(address)
+        if not detected or (provider and detected != provider) or imap_host:
+            raise ValueError(hint)
+        account = (address, code)
     with connection(account) as client:
         try:
             drafts_folder(client)
@@ -428,6 +522,8 @@ def connect_mailbox(data):
         else:
             can_draft = True
     result = {'token': mail_sessions.open(account), 'canDraft': can_draft}
+    if provider == 'custom':
+        result['imapHost'] = host
     if auto:
         result.update(configured=True, address=address)
     return result

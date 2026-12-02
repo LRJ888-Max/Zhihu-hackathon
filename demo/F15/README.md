@@ -1,6 +1,10 @@
 # F15 收件与草稿箱
 
-在[本机工作台](../F10/README.md)的「收件箱」切换 QQ 邮箱、Gmail 或 WhatsApp。QQ 与 Gmail 可同时连接，切换时分别保留会话、选中邮件和处理状态。两者通过 SSL IMAP 993 连接。QQ 需启用 IMAP 并使用客户端授权码。Gmail 支持 @gmail.com 与 @googlemail.com，需开启 Google 两步验证，生成 16 位应用专用密码，并确认本机可访问 imap.gmail.com:993。
+在[本机工作台](../F10/README.md)的「收件箱」切换 QQ 邮箱、Gmail、其他/企业和 WhatsApp。四个通道分别显示在线状态，切换时已连接的通道继续同步。三个邮箱通道使用 IMAPS 993。QQ 需启用 IMAP 并使用客户端授权码。Gmail 支持 @gmail.com 与 @googlemail.com，需开启 Google 两步验证，生成 16 位应用专用密码，并确认本机可访问 imap.gmail.com:993。
+
+「其他/企业」支持自动识别 163、126、yeah.net、Foxmail、新浪、搜狐、阿里云个人邮箱、Yahoo、iCloud 和 Zoho 的常见域名。企业或自建邮箱填写提供商给出的公网 IMAP 域名，例如 `imap.exmail.qq.com` 或 `imap.qiye.aliyun.com:993`，并输入授权码或邮箱密码。微软个人 Outlook/Hotmail 需要现代认证，该入口使用 IMAP 登录凭证。
+
+每次连接均要求域名解析结果全为公网单播 IP，固定连接已校验的地址，并由 TLS 校验服务器证书和原始域名。端口固定为 993。网易邮箱登录后发送 IMAP ID，并支持识别 Modified UTF-7 的「草稿」及「草稿箱」目录。
 
 可手动连接，或在 Git 忽略的 demo/.env 中配置对应变量。以下均为占位符。
 
@@ -9,6 +13,9 @@ QQ_MAIL_ADDRESS=your-account@qq.com
 QQ_MAIL_AUTH_CODE=your-qq-imap-auth-code
 GMAIL_ADDRESS=your-account@gmail.com
 GMAIL_APP_PASSWORD=your-google-app-password
+CUSTOM_MAIL_ADDRESS=sales@163.com
+CUSTOM_MAIL_AUTH_CODE=your-custom-mail-auth-code
+CUSTOM_IMAP_HOST=
 WHATSAPP_VERIFY_TOKEN=your-webhook-verify-token
 WHATSAPP_APP_SECRET=your-meta-app-secret
 ```
@@ -17,7 +24,7 @@ WHATSAPP_APP_SECRET=your-meta-app-secret
 
 页面每 30 秒同步各邮箱最近 20 封邮件。纯文本和可清洗的 HTML 都可使用，超过 512 KiB 的邮件跳过。相同发件人和归一化主题的 14 天内邮件以最新一封为会话入口。可按全部、待处理、已处理筛选。
 
-点选来信后体检，核对回复并将其写入对应邮箱草稿箱。Gmail 支持带 IMAP Drafts 标记的本地化目录及 [Gmail]/Drafts。草稿绑定所选来信，正文修改后需重新选信恢复绑定。写入待确认时先打开相应邮箱核对，再由业务员手动发送。
+点选来信后体检，核对回复并将其写入对应邮箱草稿箱。已知网页邮箱会显示跳转入口，自建邮箱请在客户端核对收件人、主题和正文后发送。草稿绑定所选来信，正文修改后需重新选信恢复绑定。写入待确认时先查看草稿箱，再决定是否重试。
 
 邮箱账号分别管理收件缓存和草稿写入状态。同一账号重新授权会撤销旧会话，并保留服务进程内已写入和待确认的记录。授权信息由 Fernet 加密后保存于内存，最长两小时。断开、到期或授权被拒时会清理缓存和凭证。
 
@@ -46,4 +53,4 @@ WHATSAPP_APP_SECRET=your-meta-app-secret
 
 点选消息即发起体检，也可粘贴聊天记录。模型请求使用脱敏内容，反馈 JSON 仅保存规则、原因等反馈元数据。
 
-先构建 F11，再运行 python -B -m unittest F10.test_serve F15.test_server。测试覆盖模拟 IMAP、双邮箱会话隔离、草稿追加、Webhook 挑战、签名、收件、去重和同源限制。真实邮箱和公网 Meta 回调需用团队测试账号单独验收。
+先构建 F11，再运行 `python -B -m unittest F10.test_serve F15.test_server`。测试覆盖模拟 IMAP、三邮箱会话隔离、网易 ID 和中文草稿箱、自定义主机 DNS 与 TLS 参数校验、草稿追加、Webhook 挑战、签名、收件、去重和同源限制。真实邮箱和公网 Meta 回调需用团队测试账号单独验收。

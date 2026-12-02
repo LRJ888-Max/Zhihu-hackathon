@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import Mailbox, {draftUrls} from '../F15/Mailbox.jsx';
+import Mailbox, {mailChannels} from '../F15/Mailbox.jsx';
 import {prepareInquiry, restorePastedLineBreaks} from '../F1/clean.js';
 import {fieldValues} from '../F2/extract.js';
 import {extractModelDetails, modelRequest, selectModelDrafts} from '../F2/model-client.js';
@@ -87,13 +87,10 @@ const cases = [
   {id:'RFQ-03', title:'付款条件待补充', type:'缺失信息', preview:'RFQ', text:'We need 800 pieces. Please send your FOB quotation.', zh:'我们需要采购 800 件，请提供 FOB 报价。'}
 ];
 const example = {text:`Hello,
-
 We are interested in purchasing 5,000 pieces of your insulated bottles.
-
-Could you please provide your FOB quotation and let us know the estimated lead time? We would also like to discuss payment 60 days after shipment.
-
+Could you please provide your FOB quotation and let us know the estimated lead time?
+We would also like to discuss payment 60 days after shipment.
 Please let us know what information you need from us.
-
 Best regards,
 Alex`};
 const filters = ['全部', '付款', '账期', '缺失信息', '已收藏'];
@@ -105,6 +102,12 @@ const multilingualCases = inquirySamples.map(({id,subject,language,text,expected
 const searchKey = text=>text.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
 const frame = 'desk-card';
 const button = 'desk-button';
+const textButton = button+' desk-text-button';
+
+function localFeedbackCount() {
+  try { return readFeedback().length; }
+  catch { return null; }
+}
 
 function EvidenceCard({entry, t, localized}) {
   return <div className="mt-2 rounded-md border border-neutral-200 bg-neutral-50 p-2">
@@ -146,18 +149,19 @@ function focusResult(id) {
   card.dataset.flash = 'true';
 }
 
-function OrderField({name, detail, locale, t}) {
+function OrderField({name, detail, locale, t, highlight}) {
   const label = localTerm(name,locale);
   const value = name==='数量' && detail.value!==null
     ? new Intl.NumberFormat(locale).format(BigInt(detail.value))
     : describeField(name,detail,locale,t);
+  const displayValue = highlight && detail.status!=='missing' ? <span className="desk-term-highlight">{value}</span> : value;
   return <div>
     <dt>{label}</dt>
     <dd data-missing={detail.status==='missing'}>
       {detail.quotes?.length>0 ? <details className="desk-source-quote">
-        <summary aria-label={t.sourceQuote+' · '+label+' '+value}>{value}</summary>
+        <summary aria-label={t.sourceQuote+' · '+label+' '+value}>{displayValue}</summary>
         {detail.quotes.map((quote,index)=><blockquote key={index}>{quote}</blockquote>)}
-      </details> : value}
+      </details> : displayValue}
     </dd>
   </div>;
 }
@@ -168,6 +172,9 @@ export default function App() {
   const [inquiry, setInquiry] = useState('');
   const [sidebarTab, setSidebarTab] = useState('mail');
   const [mailSource, setMailSource] = useState(null);
+  const [intakeSource, setIntakeSource] = useState('manual');
+  const [channelShortcuts, setChannelShortcuts] = useState(null);
+  const [feedbackCount, setFeedbackCount] = useState(localFeedbackCount);
   const [mailDraftAction, setMailDraftAction] = useState(null);
   const [knownBuyerDomain, setKnownBuyerDomain] = useState('');
   const [review, setAnalysis] = useState(null);
@@ -192,6 +199,12 @@ export default function App() {
     document.documentElement.lang = locale==='en' ? 'en' : 'zh-CN';
     document.title = t.title+' · '+t.brand;
   }, [locale, t.title, t.brand]);
+
+  useEffect(()=>{
+    if (!message) return;
+    const timer = setTimeout(()=>setMessage(''),4500);
+    return ()=>clearTimeout(timer);
+  },[message]);
 
   const analysis = review?.details ? review : null;
   useAutosizeTextarea(input, inquiry);
@@ -265,12 +278,30 @@ export default function App() {
       .some(value => typeof value === 'string' && searchKey(value).includes(search))
   );
 
-  const fields = analysis ? Object.entries(analysis.details) : [];
+  const fields = analysis ? Object.entries(analysis.details).sort(([,a],[,b])=>
+    Number(a.status==='missing') - Number(b.status==='missing')) : [];
   const completeness = analysis && t[analysis.completeness >= 4 ? 'complete' : analysis.completeness >= 2 ? 'partial' : 'incomplete'];
   const confirmations = analysis && (locale==='en' ? analysis.needsConfirmationEn : analysis.needsConfirmation);
   const localized = (record,key) => locale==='en' ? record[key+'En'] ?? record[key] : record[key];
   const experts = analysis ? recommend(analysis.hits) : [];
   const recommendation = analysis && nextStep(analysis,confirmations,t,locale,localized);
+  const primaryHit = analysis?.hits[0];
+  const riskCount = analysis?.hits.length;
+  const riskCountLabel = analysis && (analysis.level==='red'
+    ? t.riskCount.replace('{n}',riskCount)
+    : riskCount || confirmations.length
+      ? t.checkCount.replace('{n}',riskCount+confirmations.length)
+      : analysis.level==='green' ? t.noSignals : t.pendingDetails);
+  const paymentConcern = analysis && (confirmations.length>0 || analysis.hits.some(hit=>hit.id.startsWith('PAY-')));
+  const paymentDetail = analysis?.details.付款方式;
+  const riskQuote = primaryHit?.signal ?? (confirmations?.length ? paymentDetail?.quotes?.[0] : null);
+  const riskHeadline = primaryHit ? localized(primaryHit,'reason')
+    : confirmations?.length && paymentDetail?.value ? t.buyerPayment.replace('{terms}',paymentDetail.value)
+    : confirmations?.[0] ?? recommendation?.title;
+  const sourceChannel = mailSource && mailChannels.find(([id])=>id===mailSource.provider);
+  const sourceLabel = mailSource?.provider==='custom' ? t.customSource
+    : sourceChannel ? sourceChannel[locale==='en' ? 2 : 1]
+    : intakeSource==='sample' ? t.samplesTab : t.manualSource;
   const modelDraft = version===0 && analysis?.modelDraftHits===analysis?.hits ? analysis?.modelDrafts?.[lang] : null;
   const editedDraft = draftEdits[lang];
   const editingDraft = draftBuffer !== null;
@@ -279,6 +310,7 @@ export default function App() {
   const mailAction = mailDraftAction?.visible && mailDraftAction.matchesSelection &&
     mailDraftAction.source===analysis?.source ? mailDraftAction : null;
   const gmailDraft = mailAction?.provider === 'gmail';
+  const customDraft = mailAction?.provider === 'custom';
   const buyerName = analysis?.buyerContact?.name || analysis?.buyerPhone?.name;
   const shownQuestions = draftText ? draftQuestions(analysis.fields,analysis.hits,lang,analysis.details)
     .filter(question=>draftText.split(/\n+/).some(line=>line.trim()===question.text)) : [];
@@ -305,8 +337,9 @@ export default function App() {
     setMessage('draftRestored');
   }
 
-  function edit(text) {
+  function edit(text, source='manual') {
     setInquiry(text);
+    setIntakeSource(source);
     setMailSource(null);
     setAnalysis(null);
     setValidation('');
@@ -315,7 +348,7 @@ export default function App() {
 
   function loadCase(item) {
     setKnownBuyerDomain('');
-    edit(locale==='zh' && item.zh ? item.zh : item.text);
+    edit(locale==='zh' && item.zh ? item.zh : item.text,'sample');
     input.current.focus();
   }
 
@@ -391,6 +424,7 @@ export default function App() {
       const id = recordFeedback(hit.id,analysis.id,{reason,ruleVersion:hit.version});
       setReceipts(previous=>({...previous,[hit.id]:{id,reason}}));
       setFeedbackDraft(null);
+      setFeedbackCount(localFeedbackCount());
       setMessage('reported');
     } catch {
       setFeedbackDraft(previous=>({...previous,error:true}));
@@ -401,6 +435,7 @@ export default function App() {
     try {
       undoFeedback(receipts[ruleId].id);
       setReceipts(previous=>({...previous,[ruleId]:null}));
+      setFeedbackCount(localFeedbackCount());
       setMessage('undone');
     } catch {
       setMessage('reportError');
@@ -429,15 +464,6 @@ export default function App() {
   return (
     <main className="desk">
       <div className="desk-shell">
-        <header className="desk-header">
-          <div className="desk-brand"><span className="desk-brand-mark" aria-hidden="true" />{t.brand}</div>
-          <label>
-            <span className="sr-only">{t.language}</span>
-            <select value={locale} onChange={event=>setLocale(event.target.value)} className="desk-button desk-select">
-              <option value="zh" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option>
-            </select>
-          </label>
-        </header>
         <div className="desk-workspace">
           <aside className="desk-sidebar" aria-label={t.sources}>
             <div className="desk-sidebar-tabs" role="tablist" aria-label={t.sources} onKeyDown={switchSidebarTab}>
@@ -450,12 +476,13 @@ export default function App() {
               </button>)}
             </div>
             <span id="desk-domain-set" hidden>{t.domainSet}</span>
-            <div id="desk-panel-mail" role="tabpanel" aria-labelledby="desk-tab-mail" hidden={sidebarTab !== 'mail'}>
+            <div id="desk-panel-mail" role="tabpanel" aria-labelledby="desk-tab-mail" hidden={sidebarTab !== 'mail'} className="desk-sidebar-panel">
               <Mailbox onChoose={chooseMail} onActionStateChange={setMailDraftAction} draftSource={analysis?.source}
-                draft={draftText} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
+                draft={draftText} editingDraft={editingDraft && Boolean(analysis)} locale={locale}
+                shortcutTarget={channelShortcuts} onOpenInbox={()=>setSidebarTab('mail')} />
             </div>
             <section id="desk-panel-samples" role="tabpanel" aria-labelledby="desk-tab-samples"
-              hidden={sidebarTab !== 'samples'} className={frame+' desk-library'}>
+              hidden={sidebarTab !== 'samples'} className="desk-sidebar-panel desk-library">
               <label className="grid gap-1 text-sm mb-3">
                 {t.sampleScope}
                 <select className="desk-input" value={sampleScope} onChange={event=>{
@@ -494,7 +521,7 @@ export default function App() {
               {!visible.length && <p className="py-2 text-sm text-neutral-600">{t.noCases}</p>}
             </section>
             <section id="desk-panel-domain" role="tabpanel" aria-labelledby="desk-tab-domain"
-              hidden={sidebarTab !== 'domain'} className={frame+' desk-library desk-domain'}>
+              hidden={sidebarTab !== 'domain'} className="desk-sidebar-panel desk-library desk-domain">
               <h2 className="mb-2 text-sm font-semibold text-neutral-900">{t.buyerDomainOptions}</h2>
               <label className="grid gap-1.5">
                 {t.knownBuyerDomain}
@@ -503,6 +530,18 @@ export default function App() {
                   onChange={event=>{setKnownBuyerDomain(event.target.value);setAnalysis(null);setValidation('');setMessage('');}} />
               </label>
             </section>
+            <div className="desk-sidebar-footer">
+              <div className="desk-channel-shortcuts">
+                <span>{t.otherChannels}</span>
+                <div ref={setChannelShortcuts} className="desk-channel-links" />
+              </div>
+              <label className="desk-interface-language">
+                <span className="sr-only">{t.language}</span>
+                <select value={locale} onChange={event=>setLocale(event.target.value)} className="desk-button desk-select">
+                  <option value="zh" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option>
+                </select>
+              </label>
+            </div>
           </aside>
           <div className="desk-main">
             <section className="desk-intro">
@@ -515,6 +554,7 @@ export default function App() {
             <form className={frame+' desk-intake'} onSubmit={analyze}>
               <div className="desk-intake-heading">
                 <label htmlFor="inquiry">{t.inquiry}</label>
+                {inquiry && <span>{t.source} · {sourceLabel}</span>}
               </div>
               <textarea id="inquiry" ref={input} rows={5} maxLength={5000} value={inquiry}
                 onChange={event=>edit(event.target.value)} placeholder={t.placeholder}
@@ -522,10 +562,10 @@ export default function App() {
                 className="desk-input desk-inquiry desk-autosize desk-thin-scroll" />
               <div className="desk-actions">
                 <button className={button+' desk-primary'} type="submit" disabled={reviewing}>{reviewing ? t.reviewing : t.run}</button>
-                <button className={button} type="button" onClick={()=>loadCase(example)}>{t.load}</button>
+                <button className={textButton} type="button" onClick={()=>loadCase(example)}>{t.load}</button>
                 <span className="desk-counter">{inquiry.length} / 5000</span>
               </div>
-              {validation && <p id="inquiry-error" role="alert" className="mt-2 text-sm text-red-700">{validation && t[validation]}</p>}
+              {validation && <p id="inquiry-error" role="alert" className="desk-intake-error">{t[validation]}</p>}
             </form>
 
             <section id="review-results" ref={results} tabIndex={-1} aria-label={t.results} className="desk-results">
@@ -539,177 +579,202 @@ export default function App() {
               </div>
               {review && !analysis && <p role={reviewing ? 'status' : 'alert'} className="desk-review-status" data-state={reviewing ? 'loading' : 'error'}>{t[review.modelStatus]}</p>}
               <div className="desk-results-grid" data-ready={Boolean(analysis)}>
-                <article className={frame+' desk-result desk-risk'}>
-                  <h3 id="risk-status" tabIndex={-1}>{t.risk}</h3>
-                  {!analysis && <p className="mt-2 text-sm text-neutral-500">{t.riskEmpty}</p>}
-                  {analysis && <>
-                    <p className="desk-risk-state" data-level={analysis.level}>{t[analysis.level]}</p>
-                    {analysis.domain && analysis.domainStatus !== 'unreachable' && <p className="mt-2 text-xs text-neutral-600" role="status">
-                      {t[analysis.domainStatus]} · {analysis.domain}
-                    </p>}
-                    {confirmations.map(note=><p key={note} className="mt-2 text-sm text-amber-800">{note}</p>)}
-                    {analysis.hits.map((hit,index) => <details key={reviewId+':'+hit.id} className="desk-risk-hit" open={index===0}>
-                      <summary id={index===0 ? 'first-risk' : undefined} className="cursor-pointer">
-                        <strong className="ml-1 break-words">{hit.signal}</strong>{' '}
-                        <span className="desk-risk-tag" data-level={hit.level}>{t[hit.level+'Tag']}</span>
-                      </summary>
-                      {hit.context && <p className="mt-1 text-xs text-neutral-600">{t.context}: {hit.context}</p>}
-                      {hit.businessReview==='pending' && <p className="mt-1 text-xs text-amber-800">{t.pending}</p>}
-                      {hit.version && <p className="mt-1 text-xs text-neutral-600">
-                        {hit.id} · {t.version} {hit.version}{hit.effectiveDate && ' · '+t.effective+' '+hit.effectiveDate}
-                      </p>}
-                      <p className="mt-1 text-neutral-700">{localized(hit,'reason')}</p>
-                      {hit.action && <p className="mt-1 text-sm">{t.action}: {localized(hit,'action')}</p>}
-                      {hit.questions && <p className="mt-1 text-sm">{t.ask}: {hit.questions[locale]}</p>}
-                      {hit.evidence ? <EvidenceCard entry={hit.evidence} t={t} localized={localized} />
-                        : <p className="mt-1 text-xs text-neutral-500">{t.noEvidence}</p>}
-                      {hit.evidenceList?.length>1 && <details className="mt-2">
-                        <summary className="w-fit cursor-pointer py-1 text-xs font-medium text-neutral-700">
-                          {t.extraEvidence} ({hit.evidenceList.length-1})
-                        </summary>
-                        {hit.evidenceList.slice(1).map(entry=>
-                          <EvidenceCard key={entry.url} entry={entry} t={t} localized={localized} />
-                        )}
-                      </details>}
-                      {receipts[hit.id] ? <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <p className="text-xs text-neutral-600">{t[receipts[hit.id].reason]}</p>
-                        <button className={button} onClick={()=>removeFeedback(hit.id)}>{t.undo}</button>
-                      </div> : <>
-                        <button className={button+' mt-2'} aria-expanded={feedbackDraft?.ruleId===hit.id}
-                          aria-controls={feedbackDraft?.ruleId===hit.id ? 'feedback-'+hit.id : undefined}
-                          onClick={()=>setFeedbackDraft(previous=>previous?.ruleId===hit.id ? null : {ruleId:hit.id,reason:''})}>{t.report}</button>
-                        {feedbackDraft?.ruleId===hit.id && <form id={'feedback-'+hit.id} className="mt-2 rounded-md border border-neutral-200 bg-neutral-50 p-2"
-                          onSubmit={event=>submitFeedback(event,hit)}>
-                          <label className="grid gap-1 text-sm">
-                            {t.feedbackReason}
-                            <select className="desk-input" required value={feedbackDraft.reason}
-                              onChange={event=>setFeedbackDraft({ruleId:hit.id,reason:event.target.value})}>
-                              <option value="">{t.chooseFeedbackReason}</option>
-                              {feedbackReasons.map(reason=><option key={reason} value={reason}>{t[reason]}</option>)}
-                            </select>
-                          </label>
-                          {feedbackDraft.error && <p role="alert" className="mt-2 text-sm text-red-700">{t.reportError}</p>}
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            <button className={button+' desk-primary'} type="submit" disabled={!feedbackDraft.reason}>{t.submitFeedback}</button>
-                            <button className={button} type="button" onClick={()=>setFeedbackDraft(null)}>{t.cancelFeedback}</button>
-                          </div>
-                        </form>}
-                      </>}
-                    </details>)}
-                    <details className="desk-recommendation">
-                      <summary>{t.nextStep}</summary>
-                      <p className="mt-2 font-semibold">{recommendation.title}</p>
-                      <p className="mt-1 text-neutral-600">{recommendation.reason}</p>
-                      <div className="desk-completeness">
-                        <span aria-hidden="true" className="desk-completeness-meter">
-                          {Array.from({length:5},(_,index)=><i key={index} data-filled={index<analysis.completeness} />)}
-                        </span>
-                        <span>{completeness} · {analysis.completeness}/5</span>
+                <article className="desk-result desk-risk">
+                  <div className="desk-result-heading">
+                    <h3 id="risk-status" tabIndex={-1}>{t.risk}</h3>
+                    {analysis && <span>{riskCountLabel}</span>}
+                  </div>
+                  <div className="desk-result-body">
+                    {!analysis && <p className="text-sm text-neutral-500">{t.riskEmpty}</p>}
+                    {analysis && <>
+                      <div className="desk-risk-state" data-level={analysis.level}>
+                        <p>{t[analysis.level+'Eyebrow']}</p>
+                        <strong>{riskHeadline}</strong>
                       </div>
-                      <button className={button+' mt-2'} onClick={()=>focusResult(recommendation.target)}>
-                        {recommendation.target==='reply-draft' ? t.checkDraft : t.checkRisk}
-                      </button>
-                    </details>
-                    {experts.map(expert=><div key={expert.url} className="mt-3 rounded-lg border border-neutral-200 p-3 text-sm">
-                      <p className="font-medium">{expert.name}</p>
-                      <p className="mt-1 text-neutral-600">{localized(expert,'market')}</p>
-                      <p className="mt-1 text-xs text-neutral-500">{locale==='en' ? 'Related answers: '+expert.evidenceCount : '本次关联回答 '+expert.evidenceCount+' 条'}</p>
-                      <a href={expert.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center underline">{locale==='en' ? 'Open expert profile' : '向 TA 提问'}</a>
-                    </div>)}
-                  </>}
+                      {riskQuote && <section className="desk-risk-section">
+                        <h4>{t.originalEvidence}</h4>
+                        <blockquote>{riskQuote}</blockquote>
+                      </section>}
+                      <section className="desk-risk-section">
+                        <h4>{t.nextStep}</h4>
+                        <p>{primaryHit || !confirmations.length ? recommendation.title : t.confirmPaymentAdvice}</p>
+                        <details className="desk-recommendation">
+                          <summary>{t.reviewDetails}</summary>
+                          <p className="mt-2 text-neutral-600">{recommendation.reason}</p>
+                          <div className="desk-completeness">
+                            <span aria-hidden="true" className="desk-completeness-meter">
+                              {Array.from({length:5},(_,index)=><i key={index} data-filled={index<analysis.completeness} />)}
+                            </span>
+                            <span>{completeness} · {analysis.completeness}/5</span>
+                          </div>
+                          <button className={button+' mt-2'} onClick={()=>focusResult(recommendation.target)}>
+                            {recommendation.target==='reply-draft' ? t.checkDraft : t.checkRisk}
+                          </button>
+                        </details>
+                      </section>
+                      {analysis.domain && analysis.domainStatus !== 'unreachable' && <p className="mt-2 text-xs text-neutral-600" role="status">
+                        {t[analysis.domainStatus]} · {analysis.domain}
+                      </p>}
+                      {confirmations.slice(primaryHit ? 0 : 1).map(note=><p key={note} className="mt-2 text-sm text-amber-800">{note}</p>)}
+                      {analysis.hits.map((hit,index) => <details key={reviewId+':'+hit.id} className="desk-risk-hit" open={index===0}>
+                        <summary id={index===0 ? 'first-risk' : undefined} className="cursor-pointer">
+                          <strong className="ml-1 break-words">{hit.signal}</strong>{' '}
+                          <span className="desk-risk-tag" data-level={hit.level}>{t[hit.level+'Tag']}</span>
+                        </summary>
+                        {hit.context && <p className="mt-1 text-xs text-neutral-600">{t.context}: {hit.context}</p>}
+                        {hit.businessReview==='pending' && <p className="mt-1 text-xs text-amber-800">{t.pending}</p>}
+                        {hit.version && <p className="mt-1 text-xs text-neutral-600">
+                          {hit.id} · {t.version} {hit.version}{hit.effectiveDate && ' · '+t.effective+' '+hit.effectiveDate}
+                        </p>}
+                        <p className="mt-1 text-neutral-700">{localized(hit,'reason')}</p>
+                        {hit.action && <p className="mt-1 text-sm">{t.action}: {localized(hit,'action')}</p>}
+                        {hit.questions && <p className="mt-1 text-sm">{t.ask}: {hit.questions[locale]}</p>}
+                        {hit.evidence ? <EvidenceCard entry={hit.evidence} t={t} localized={localized} />
+                          : <p className="mt-1 text-xs text-neutral-500">{t.noEvidence}</p>}
+                        {hit.evidenceList?.length>1 && <details className="mt-2">
+                          <summary className="w-fit cursor-pointer py-1 text-xs font-medium text-neutral-700">
+                            {t.extraEvidence} ({hit.evidenceList.length-1})
+                          </summary>
+                          {hit.evidenceList.slice(1).map(entry=>
+                            <EvidenceCard key={entry.url} entry={entry} t={t} localized={localized} />
+                          )}
+                        </details>}
+                        {receipts[hit.id] ? <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <p className="text-xs text-neutral-600">{t[receipts[hit.id].reason]}</p>
+                          <button className={button} onClick={()=>removeFeedback(hit.id)}>{t.undo}</button>
+                        </div> : <>
+                          <button className={button+' mt-2'} aria-expanded={feedbackDraft?.ruleId===hit.id}
+                            aria-controls={feedbackDraft?.ruleId===hit.id ? 'feedback-'+hit.id : undefined}
+                            onClick={()=>setFeedbackDraft(previous=>previous?.ruleId===hit.id ? null : {ruleId:hit.id,reason:''})}>{t.report}</button>
+                          {feedbackDraft?.ruleId===hit.id && <form id={'feedback-'+hit.id} className="mt-2 rounded-md border border-neutral-200 bg-neutral-50 p-2"
+                            onSubmit={event=>submitFeedback(event,hit)}>
+                            <label className="grid gap-1 text-sm">
+                              {t.feedbackReason}
+                              <select className="desk-input" required value={feedbackDraft.reason}
+                                onChange={event=>setFeedbackDraft({ruleId:hit.id,reason:event.target.value})}>
+                                <option value="">{t.chooseFeedbackReason}</option>
+                                {feedbackReasons.map(reason=><option key={reason} value={reason}>{t[reason]}</option>)}
+                              </select>
+                            </label>
+                            {feedbackDraft.error && <p role="alert" className="mt-2 text-sm text-red-700">{t.reportError}</p>}
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              <button className={button+' desk-primary'} type="submit" disabled={!feedbackDraft.reason}>{t.submitFeedback}</button>
+                              <button className={button} type="button" onClick={()=>setFeedbackDraft(null)}>{t.cancelFeedback}</button>
+                            </div>
+                          </form>}
+                        </>}
+                      </details>)}
+                      {experts.map(expert=><div key={expert.url} className="mt-3 rounded-lg border border-neutral-200 p-3 text-sm">
+                        <p className="font-medium">{expert.name}</p>
+                        <p className="mt-1 text-neutral-600">{localized(expert,'market')}</p>
+                        <p className="mt-1 text-xs text-neutral-500">{locale==='en' ? 'Related answers: '+expert.evidenceCount : '本次关联回答 '+expert.evidenceCount+' 条'}</p>
+                        <a href={expert.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center underline">{locale==='en' ? 'Open expert profile' : '向 TA 提问'}</a>
+                      </div>)}
+                    </>}
+                  </div>
                 </article>
-                <article className={frame+' desk-result desk-parsed'}>
-                  <div className="desk-result-heading"><h3>{t.parsed}</h3>{analysis && <span>{t.model}</span>}</div>
-                  {!analysis && <p className="mt-2 text-sm text-neutral-500">{t.parsedEmpty}</p>}
-                  {analysis && <dl className="desk-fields">
-                    {fields.map(([name,detail])=><OrderField key={name} name={name} detail={detail} locale={locale} t={t} />)}
-                  </dl>}
-                  {(analysis?.buyerContact || analysis?.buyerPhone) && <section className="desk-buyer" aria-labelledby="buyer-contact-heading">
-                    <h4 id="buyer-contact-heading" className="text-sm font-semibold">{t.buyerInformation}</h4>
-                    <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm">
-                      {buyerName && <>
-                        <dt className="text-neutral-500">{t.buyerSender}</dt>
-                        <dd className="break-words text-right">{buyerName}</dd>
-                      </>}
-                      {analysis.buyerContact?.email && <>
-                        <dt className="text-neutral-500">{t.buyerEmail}</dt>
-                        <dd className="break-all text-right">{analysis.buyerContact.email}</dd>
-                      </>}
-                      {analysis.buyerPhone && <>
-                        <dt className="text-neutral-500">{t.buyerPhone}</dt>
-                        <dd className="break-all text-right">{analysis.buyerPhone.phone}</dd>
-                      </>}
-                    </dl>
-                  </section>}
+                <article className="desk-result desk-parsed">
+                  <div className="desk-result-heading"><h3>{t.parsed}</h3>{analysis && <span title={t.model}>{t.fromInquiry}</span>}</div>
+                  <div className="desk-result-body">
+                    {!analysis && <p className="mt-2 text-sm text-neutral-500">{t.parsedEmpty}</p>}
+                    {analysis && <dl className="desk-fields">
+                      {fields.map(([name,detail])=><OrderField key={name} name={name} detail={detail} locale={locale} t={t}
+                        highlight={name==='付款方式' && paymentConcern} />)}
+                    </dl>}
+                    {(analysis?.buyerContact || analysis?.buyerPhone) && <section className="desk-buyer" aria-labelledby="buyer-contact-heading">
+                      <h4 id="buyer-contact-heading" className="text-sm font-semibold">{t.buyerInformation}</h4>
+                      <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm">
+                        {buyerName && <>
+                          <dt className="text-neutral-500">{t.buyerSender}</dt>
+                          <dd className="break-words">{buyerName}</dd>
+                        </>}
+                        {analysis.buyerContact?.email && <>
+                          <dt className="text-neutral-500">{t.buyerEmail}</dt>
+                          <dd className="break-all">{analysis.buyerContact.email}</dd>
+                        </>}
+                        {analysis.buyerPhone && <>
+                          <dt className="text-neutral-500">{t.buyerPhone}</dt>
+                          <dd className="break-all">{analysis.buyerPhone.phone}</dd>
+                        </>}
+                      </dl>
+                    </section>}
+                  </div>
                 </article>
-                <article className={frame+' desk-result desk-draft'}>
+                <article className="desk-result desk-draft">
                   <div className="desk-result-heading">
                     <h3 id="reply-draft" tabIndex={-1}>{t.draft}</h3>
-                    <select aria-label={t.draftLang} value={lang} onChange={event=>setLang(event.target.value)} disabled={!analysis || editingDraft} className={button+' desk-select'}>
+                    <select aria-label={t.draftLang} value={lang} onChange={event=>setLang(event.target.value)} disabled={!analysis || editingDraft} className="desk-draft-language">
                       <option value="en">English</option><option value="zh">中文</option>
                       <option value="es">Español</option><option value="fr">Français</option><option value="pt">Português</option>
                     </select>
                   </div>
-                  {!analysis && <p className="mt-2 text-sm text-neutral-500">{t.draftEmpty}</p>}
-                  {analysis && editingDraft && <>
-                    <label className="mt-3 grid gap-1 text-sm">
-                      {t.draftInput}
-                      <textarea ref={draftInput} className="desk-input desk-draft-input desk-autosize desk-thin-scroll" autoFocus rows={5} maxLength={10000}
-                        value={draftBuffer} lang={lang==='zh' ? 'zh-CN' : lang}
-                        aria-invalid={Boolean(draftError)} aria-describedby={draftError ? 'draft-edit-error' : undefined}
-                        onChange={event=>{setDraftBuffer(event.target.value);setDraftError(null);}} />
-                    </label>
-                    {draftError && <p id="draft-edit-error" role="alert" className="mt-2 text-sm text-red-700">{t[draftError]}</p>}
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button className={button+' desk-primary'} onClick={applyDraftEdit}>{t.applyDraft}</button>
-                      <button className={button} onClick={()=>{setDraftBuffer(null);setDraftError(null);}}>{t.cancelDraft}</button>
-                    </div>
-                  </>}
-                  {analysis && !editingDraft && <>
-                    <div className="desk-draft-sheet">
-                      <p lang={lang==='zh' ? 'zh-CN' : lang}>{draftText ?? t.blocked}</p>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {mailAction && draftText && !mailAction.saved && !mailAction.unconfirmed &&
-                        <button className={button+' desk-primary'} disabled={!mailAction.canWrite} onClick={mailAction.writeDraft}>
-                          {mailAction.busy ? t.savingMailDraft : gmailDraft ? t.fillGmailDraft : t.fillMailDraft}
-                        </button>}
-                      {draftText && analysis.buyerPhone?.whatsapp &&
-                        (analysis.source?.provider !== 'whatsapp' || analysis.source.whatsapp) &&
-                        <a className={button+' desk-primary'} target="_blank" rel="noreferrer"
-                          href={'https://wa.me/'+analysis.buyerPhone.whatsapp+'?text='+encodeURIComponent(draftText)}>{t.openWhatsApp}</a>}
-                      <button className={button} disabled={!draftText} onClick={()=>copy(draftText)}>{t.copyDraft}</button>
-                      {editedDraft ? <button className={button} onClick={restoreDraft}>{t.restoreDraft}</button>
-                        : <button className={button} disabled={version >= 3} onClick={()=>{setVersion(version+1); setMessage('regenerated');}}>{t.regenerate}</button>}
-                      <button className={button} onClick={()=>{setDraftBuffer(draftText ?? '');setMessage('');}}>{t.editDraft}</button>
-                    </div>
-                    {draftText && <p className="mt-2 text-xs text-neutral-600">{editedDraft ? t.draftManual : modelDraft ? t.draftModel : t.draftTemplate}</p>}
-                    {shownQuestions.length>0 && <details className="mt-1 text-xs text-neutral-600">
-                      <summary className="cursor-pointer">{t.questionSources} ({shownQuestions.length})</summary>
-                      <ul className="mt-2 space-y-2">
-                        {shownQuestions.map(question=><li key={question.text}>
-                          <strong>{question.hit ? question.hit.signal : localTerm(question.field,locale)}</strong><br />
-                          <span lang={lang}>{question.text}</span>
-                        </li>)}
-                      </ul>
-                    </details>}
-                  </>}
-                  {analysis && mailAction && (mailAction.saved || mailAction.unconfirmed) &&
-                    <div className={'mt-3 grid justify-items-start gap-2 rounded-md p-3 text-sm '+
-                      (mailAction.saved ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900')}>
-                      <p role="status">{mailAction.saved ? t.mailDraftSaved : t.mailDraftUnconfirmed}</p>
-                      <a href={draftUrls[mailAction.provider]} target="_blank" rel="noreferrer" className={button+' desk-primary'}>
-                        {gmailDraft ? (mailAction.saved ? t.openGmailToSend : t.openGmailToCheck)
-                          : (mailAction.saved ? t.openMailToSend : t.openMailToCheck)}
-                      </a>
-                    </div>}
+                  <div className="desk-result-body">
+                    {!analysis && <p className="text-sm text-neutral-500">{t.draftEmpty}</p>}
+                    {analysis && editingDraft && <>
+                      <label className="mt-3 grid gap-1 text-sm">
+                        {t.draftInput}
+                        <textarea ref={draftInput} className="desk-input desk-draft-input desk-autosize desk-thin-scroll" autoFocus rows={5} maxLength={10000}
+                          value={draftBuffer} lang={lang==='zh' ? 'zh-CN' : lang}
+                          aria-invalid={Boolean(draftError)} aria-describedby={draftError ? 'draft-edit-error' : undefined}
+                          onChange={event=>{setDraftBuffer(event.target.value);setDraftError(null);}} />
+                      </label>
+                      {draftError && <p id="draft-edit-error" role="alert" className="mt-2 text-sm text-red-700">{t[draftError]}</p>}
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button className={button+' desk-primary'} onClick={applyDraftEdit}>{t.applyDraft}</button>
+                        <button className={button} onClick={()=>{setDraftBuffer(null);setDraftError(null);}}>{t.cancelDraft}</button>
+                      </div>
+                    </>}
+                    {analysis && !editingDraft && <>
+                      <div className="desk-draft-sheet">
+                        <p lang={lang==='zh' ? 'zh-CN' : lang}>{draftText ?? t.blocked}</p>
+                      </div>
+                      <div className="desk-draft-actions">
+                        {mailAction && draftText && !mailAction.saved && !mailAction.unconfirmed &&
+                          <button className={button+' desk-primary'} disabled={!mailAction.canWrite} onClick={mailAction.writeDraft}>
+                            {mailAction.busy ? t.savingMailDraft : customDraft ? t.fillCustomMailDraft : gmailDraft ? t.fillGmailDraft : t.fillMailDraft}
+                          </button>}
+                        {draftText && analysis.buyerPhone?.whatsapp &&
+                          (analysis.source?.provider !== 'whatsapp' || analysis.source.whatsapp) &&
+                          <a className={button+' desk-primary'} target="_blank" rel="noreferrer"
+                            href={'https://wa.me/'+analysis.buyerPhone.whatsapp+'?text='+encodeURIComponent(draftText)}>{t.openWhatsApp}</a>}
+                        {mailAction?.draftUrl && (mailAction.saved || mailAction.unconfirmed) &&
+                          <a href={mailAction.draftUrl} target="_blank" rel="noreferrer" className={button+' desk-primary'}>
+                            {customDraft ? (mailAction.saved ? t.openCustomMailToSend : t.openCustomMailToCheck)
+                              : gmailDraft ? (mailAction.saved ? t.openGmailToSend : t.openGmailToCheck)
+                              : (mailAction.saved ? t.openMailToSend : t.openMailToCheck)}
+                          </a>}
+                        <button className={mailAction ? button : button+' desk-primary'} disabled={!draftText} onClick={()=>copy(draftText)}>{t.copyDraft}</button>
+                        <button className={button} onClick={()=>{setDraftBuffer(draftText ?? '');setMessage('');}}>{t.editDraft}</button>
+                        {editedDraft ? <button className={textButton+' desk-regenerate'} onClick={restoreDraft}>{t.restoreDraft}</button>
+                          : <button className={textButton+' desk-regenerate'} disabled={version >= 3} onClick={()=>{setVersion(version+1); setMessage('regenerated');}}>{t.regenerate}</button>}
+                      </div>
+                      {shownQuestions.length>0 && <details className="desk-question-sources">
+                        <summary className="cursor-pointer">{t.questionSources} ({shownQuestions.length})</summary>
+                        <ul className="mt-2 space-y-2">
+                          {shownQuestions.map(question=><li key={question.text}>
+                            <strong>{question.hit ? question.hit.signal : localTerm(question.field,locale)}</strong><br />
+                            <span lang={lang}>{question.text}</span>
+                          </li>)}
+                        </ul>
+                      </details>}
+                    </>}
+                    {analysis && mailAction && (mailAction.saved || mailAction.unconfirmed) &&
+                      <div className={'mt-3 grid justify-items-start gap-2 rounded-md p-3 text-sm '+
+                        (mailAction.saved ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900')}>
+                        <p role="status">{mailAction.saved
+                          ? (customDraft && !mailAction.draftUrl ? t.customDraftSavedInClient : t.mailDraftSaved)
+                          : t.mailDraftUnconfirmed}</p>
+                      </div>}
+                    {draftText && <p className="desk-draft-origin">{editedDraft ? t.draftManual : modelDraft ? t.draftModel : t.draftTemplate}</p>}
+                  </div>
                 </article>
               </div>
             </section>
 
             <div className="desk-footer">
-              <p role="status" className="text-sm text-emerald-800">{message && t[message]}</p>
-              <button className={button+' ml-auto'} onClick={exportFeedback}>{t.export}</button>
+              <p role="status">{message ? t[message] : feedbackCount===null ? t.feedbackUnavailable
+                : feedbackCount ? t.feedbackCount.replace('{n}',feedbackCount) : t.feedbackEmpty}</p>
+              <button className={textButton} onClick={exportFeedback}>{t.export}</button>
             </div>
           </div>
         </div>

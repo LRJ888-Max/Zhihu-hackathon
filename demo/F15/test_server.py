@@ -12,7 +12,8 @@ from email import policy
 from email.message import EmailMessage
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, patch
 from urllib.parse import urlencode
 from F15 import server
 from F15.server import connection as imap_connection
@@ -161,6 +162,141 @@ class QQFlow(unittest.TestCase):
         self.assertTrue(self.request('/list',token=second)[1]['items'][0]['processed'])
         self.gmail.folders += [br'(\Drafts) "/" "[Gmail]/Brouillons"']
         self.assertEqual(server.drafts_folder(self.gmail),b'"[Gmail]/Brouillons"')
+
+    def test_netease_autodetection_id_before_reading_and_chinese_drafts(self):
+        for domain, folder in (('163.com', b'&g0l6P3ux-'), ('126.com', b'&g0l6Pw-'), ('yeah.net', b'&g0l6P3ux-')):
+            with self.subTest(domain=domain):
+                mailbox = FakeMailbox()
+                mailbox.folders = [b'(\\HasNoChildren) "/" "'+folder+b'"']
+                login, check_id = Mock(), Mock()
+                mailbox.login, mailbox._simple_command, mailbox.logout = login, check_id, Mock()
+                events = Mock()
+                events.attach_mock(login, 'login')
+                events.attach_mock(check_id, 'id')
+                mailbox.list = Mock(wraps=mailbox.list)
+                mailbox.select = Mock(wraps=mailbox.select)
+                events.attach_mock(mailbox.list, 'list')
+                events.attach_mock(mailbox.select, 'select')
+                address = 'sales@'+domain
+                with (patch.object(server, 'connection', imap_connection),
+                      patch.object(server, 'PublicIMAPS', return_value=mailbox) as dial):
+                    status, result = self.request('/connect', {'provider':'custom','address':address,'code':'mock-code'})
+                    self.assertEqual(status, 200)
+                    self.assertTrue(result['canDraft'])
+                    self.assertEqual(result['imapHost'], 'imap.'+domain)
+                    self.assertEqual(dial.call_args.args, ('imap.'+domain, 993))
+                    token = result['token']
+                    with self.sessions.access(token) as session:
+                        self.assertEqual(self.sessions.credentials(session), (address, 'mock-code', 'imap.'+domain))
+                    status, listing = self.request('/list', token=token)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(self.request('/draft', {'uid':listing['items'][0]['uid'],'body':'Reply'}, token),
+                                     (200, {'ok':True}))
+                self.assertEqual(mailbox.saved[0][0], b'"'+folder+b'"')
+                self.assertEqual([call[0] for call in events.mock_calls],
+                                 ['login', 'id', 'list', 'login', 'id', 'select', 'login', 'id', 'list'])
+                login.assert_called_with(address, 'mock-code')
+                check_id.assert_called_with('ID', '("name" "kanshan" "version" "1.0" "vendor" "kanshan")')
+
+    def test_custom_auto_and_parallel_drafts_with_qq_and_gmail(self):
+        # Use the QQ address again to verify that an explicit custom server has its own session.
+        address = 'tester@qq.com'
+        host = 'imap.export-company.com'
+        company = FakeMailbox('enterprise-buyer', 650)
+        company.login = Mock()
+        company.logout = Mock()
+        qq = self.connect()['token']
+        gmail = self.connect('test-account@googlemail.com')['token']
+        public = [(server.socket.AF_INET, server.socket.SOCK_STREAM, server.socket.IPPROTO_TCP, '', ('1.1.1.1', 993))]
+        sockets = SimpleNamespace(socket=MagicMock(), getaddrinfo=Mock(return_value=public),
+                                  SOCK_STREAM=server.socket.SOCK_STREAM)
+        stream = sockets.socket.return_value.__enter__.return_value
+        real_imaps = server.PublicIMAPS
+        patched_connection = server.connection
+
+        def connect(account):
+            return imap_connection(account) if len(account) == 3 else patched_connection(account)
+
+        def dial(host, port, *, timeout, ssl_context):
+            endpoint = SimpleNamespace(host=host, port=port, ssl_context=ssl_context)
+            real_imaps._create_socket(endpoint, timeout)
+            return company
+
+        with (patch.object(server, 'connection', connect),
+              patch.object(server, 'socket', sockets),
+              patch.object(server, 'PublicIMAPS', side_effect=dial),
+              patch.object(server.ssl, 'create_default_context') as tls):
+            with patch.dict(os.environ, {}, clear=True):
+                self.assertEqual(self.request('/connect', {'auto':True, 'provider':'custom'}), (200, {'configured':False}))
+            with patch.dict(os.environ, {'CUSTOM_MAIL_ADDRESS':address, 'CUSTOM_MAIL_AUTH_CODE':'demo pass',
+                                         'CUSTOM_IMAP_HOST':'IMAP.EXPORT-COMPANY.COM:993'}, clear=True):
+                status, session = self.request('/connect', {'auto':True, 'provider':'custom'})
+            self.assertEqual(status, 200)
+            token = session['token']
+            self.assertEqual(session, {'configured':True,'address':address,'imapHost':host,'token':token,'canDraft':True})
+            self.assertNotIn('demo pass', json.dumps(session))
+            status, listing = self.request('/list', token=token)
+            self.assertEqual(status, 200)
+            item, = listing['items']
+            self.assertIn('enterprise-buyer', item['from'])
+            self.assertEqual(self.request('/draft', {'uid':item['uid'],'body':'Enterprise reply'}, token), (200, {'ok':True}))
+            sockets.getaddrinfo.return_value = [(family, kind, proto, name, ('10.0.0.5', 993))
+                                                for family, kind, proto, name, _ in public]
+            self.assertEqual(self.request('/list', token=token), (400, {'error':'IMAP 服务器必须仅解析到公网单播 IP'}))
+            self.assertEqual(stream.connect.call_count, 3)
+            sockets.getaddrinfo.return_value = public
+            for other in (qq, gmail):
+                status, listing = self.request('/list', token=other)
+                self.assertEqual(status, 200)
+                self.assertFalse(listing['items'][0]['processed'])
+            self.assertEqual(self.request('/disconnect', token=token)[0], 200)
+            self.assertEqual(self.request('/list', token=qq)[0], 200)
+            status, manual = self.request('/connect', {'provider':'custom','address':'sales@export-company.com',
+                                                        'code':'demo pass','imapHost':host})
+            self.assertEqual(status, 200)
+            self.assertEqual(manual['imapHost'], host)
+            company.login.assert_any_call('sales@export-company.com', 'demo pass')
+        sockets.getaddrinfo.assert_called_with(host, 993, type=server.socket.SOCK_STREAM)
+        self.assertEqual(sockets.getaddrinfo.call_count, 5)
+        stream.connect.assert_called_with(('1.1.1.1', 993))
+        tls.return_value.wrap_socket.assert_called_with(stream, server_hostname=host)
+        company.login.assert_any_call(address, 'demo pass')
+        _, _, raw = company.saved[0]
+        draft = email.message_from_bytes(raw, policy=policy.default)
+        self.assertEqual(str(draft['To']), 'enterprise-buyer@example.test')
+        self.assertEqual(str(draft['Subject']), 'Re: Quote')
+        self.assertEqual(draft.get_content().splitlines()[:3], ['Enterprise reply', '', '> First order, 650 pieces.'])
+
+    def test_custom_host_validation_blocks_connections(self):
+        data = {'provider':'custom','address':'sales@export-company.com','code':'mock-code'}
+        sockets = Mock(wraps=server.socket)
+        with patch.object(server, 'socket', sockets), patch.object(server, 'connection', imap_connection):
+            for host in ('localhost', '127.0.0.1', '::1', '[::1]:993', 'imap.export-company.com:143',
+                         'https://imap.export-company.com', 'user@imap.export-company.com'):
+                with self.subTest(host=host), self.assertRaisesRegex(ValueError, '端口只能是 993'):
+                    server.connect_mailbox({**data, 'imapHost':host})
+            sockets.getaddrinfo.assert_not_called()
+            for ip in ('192.168.1.10', '10.0.0.5', '169.254.169.254', '127.0.0.1', '::1',
+                       '::ffff:10.0.0.5', 'fec0::1', '2002:a00:5::1', '224.0.0.1'):
+                ipv6 = ':' in ip
+                sockets.getaddrinfo.return_value = [
+                    (sockets.AF_INET, sockets.SOCK_STREAM, sockets.IPPROTO_TCP, '', ('1.1.1.1',993)),
+                    (sockets.AF_INET6 if ipv6 else sockets.AF_INET, sockets.SOCK_STREAM,
+                     sockets.IPPROTO_TCP, '', (ip,993,0,0) if ipv6 else (ip,993))]
+                with self.subTest(ip=ip), self.assertRaisesRegex(ValueError, '公网单播'):
+                    server.connect_mailbox({**data, 'imapHost':'imap.export-company.com'})
+            sockets.socket.assert_not_called()
+
+    def test_custom_connection_hints_and_idna(self):
+        data = {'provider':'custom', 'code':'mock-code'}
+        for domain in ('outlook.com', 'hotmail.com', 'live.com', 'msn.com'):
+            status, result = self.request('/connect', {**data, 'address':'sales@'+domain})
+            self.assertEqual(status, 400)
+            self.assertIn('微软个人 Outlook/Hotmail 已停用', result['error'])
+        status, result = self.request('/connect', {**data, 'address':'sales@export-company.com'})
+        self.assertEqual(status, 400)
+        self.assertIn('请填写该企业邮箱的 IMAP 服务器地址', result['error'])
+        self.assertEqual(server.custom_imap_host('export-company.com', 'IMAP.例子.com:993'), 'imap.xn--fsqu00a.com')
 
     def test_g21_g22(self):
         access = self.connect()

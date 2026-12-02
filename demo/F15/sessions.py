@@ -37,7 +37,8 @@ class MailSessions:
         self.by_account = {}
 
     def open(self, account):
-        account_id = hmac.digest(self.account_key, account[0].casefold().encode(), 'sha256')
+        identity = json.dumps((account[0].casefold(), *account[2:])).encode()
+        account_id = hmac.digest(self.account_key, identity, 'sha256')
         token = secrets.token_urlsafe(32)
         sealed = self.cipher.encrypt(json.dumps(account).encode())
         with self.index_lock:
