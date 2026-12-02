@@ -1,3 +1,4 @@
+import {isTransitCorridor} from '../F3/rules.js';
 import {allowed} from '../F7/guard.js';
 
 const paymentReplies = {
@@ -44,15 +45,49 @@ function orderRecap(fields, lang, greeting) {
   return details.length ? introduction+' ('+details.join(separator)+')'+period : '';
 }
 
-export function draft(fields, hits, lang, version) {
-  const [greeting, alternate, askPayment, askDestination, closing] = paymentReplies[lang];
+const chooseQuantity = {
+  zh:'请确认本次采购数量是{options}中的哪一项。',
+  en:'Which order quantity should we use, {options}?',
+  es:'¿Qué cantidad debemos usar para el pedido, {options}?',
+  fr:'Quelle quantité faut-il retenir pour la commande, {options} ?',
+  pt:'Qual quantidade devemos considerar para o pedido, {options}?'
+};
+
+const transitQuestions = {
+  zh:'请确认清关代理和陆运段由谁负责。',
+  en:'Could you confirm who will handle customs clearance and the overland transport leg?',
+  es:'¿Puede confirmar quién se encargará del despacho aduanero y del tramo de transporte terrestre?',
+  fr:'Pouvez-vous confirmer qui prendra en charge le dédouanement et le transport terrestre ?',
+  pt:'Pode confirmar quem ficará responsável pelo desembaraço aduaneiro e pelo transporte terrestre?'
+};
+
+export function draftQuestions(fields, hits, lang, details) {
+  const [, , askPayment, askDestination] = paymentReplies[lang];
+  const questions = hits.filter(hit=>hit.questions).map(hit=>({text:hit.questions[lang], hit}));
+  if (!fields.付款方式) questions.push({text:askPayment, field:'付款方式'});
+  if (!fields.目的国 && !fields.目的港) questions.push({text:askDestination, field:'目的国'});
+  if (!fields.数量) {
+    const options = details?.数量?.options;
+    const text = options?.length
+      ? chooseQuantity[lang].replace('{options}',new Intl.ListFormat(lang,{type:'disjunction'}).format(options))
+      : orderReplies[lang].askQuantity;
+    questions.push({text, field:'数量'});
+  }
+  if (!fields.品类) questions.push({text:orderReplies[lang].askProduct, field:'品类'});
+  if (isTransitCorridor(fields.目的国,fields.目的港)) {
+    questions.push({text:transitQuestions[lang], field:'内陆转运'});
+  }
+  const unique = new Map();
+  for (const question of questions) {
+    if (!unique.has(question.text)) unique.set(question.text,question);
+  }
+  return [...unique.values()].slice(0,3);
+}
+
+export function draft(fields, hits, lang, version, details) {
+  const [greeting, alternate, , , closing] = paymentReplies[lang];
   const opening = version%2 ? alternate : greeting;
   const recap = orderRecap(fields,lang,greeting);
-  const questions = hits.flatMap(hit=>hit.questions ? [hit.questions[lang]] : []);
-  const payment = !fields.付款方式 ? askPayment : '';
-  const destination = !fields.目的国 && !fields.目的港 ? askDestination : '';
-  const quantity = !fields.数量 ? orderReplies[lang].askQuantity : '';
-  const product = !fields.品类 ? orderReplies[lang].askProduct : '';
-  const followUps = [...new Set([...questions,payment,destination,quantity,product].filter(Boolean))].slice(0,3);
+  const followUps = draftQuestions(fields,hits,lang,details).map(question=>question.text);
   return [opening,recap,...followUps,closing].filter(Boolean).join('\n\n');
 }

@@ -48,8 +48,8 @@ function checkedDraft(sentences, template, lang) {
   return reply!==template && allowed(reply,lang) ? reply : null;
 }
 
-export async function selectModelDrafts(fields, hits, language, request) {
-  const templates = Object.fromEntries([...new Set(['zh','en',language])].map(lang=>[lang,draft(fields,hits,lang,0)]));
+export async function selectModelDrafts(fields, hits, language, request, details) {
+  const templates = Object.fromEntries([...new Set(['zh','en',language])].map(lang=>[lang,draft(fields,hits,lang,0,details)]));
   try {
     const result = JSON.parse(await request({operation:'draft',drafts:templates}));
     if (!result || typeof result !== 'object' || Array.isArray(result) ||

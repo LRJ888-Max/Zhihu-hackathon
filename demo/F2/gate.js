@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {extract, extractRuleDetails, extractWithModel, fieldValues} from './extract.js';
+import {extract, extractRuleDetails, extractWithModel, fieldValues, quotedFields} from './extract.js';
 import {grade} from '../F5/grade.js';
 
 const samples = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
@@ -41,6 +41,34 @@ assert.equal(extractRuleDetails('Delivery is 60 days after shipment.').付款方
 assert.equal(extractRuleDetails('Price USD 4.50; Qty: 720.').数量.value,'720');
 assert.equal(grade(extract('For 100 pcs, terms are Net 60.')).level,'yellow');
 
+const africanDestinations = [
+  ['CIF Durban, South Africa.','South Africa','Durban'],
+  ['CIF Cape Town, Afrique du Sud.','South Africa','Cape Town'],
+  ['CIF Gqeberha, África do Sul.','South Africa','Port Elizabeth'],
+  ['Please send to Zimbabwe.','Zimbabwe'],
+  ['Destination country: Zâmbia.','Zambia'],
+  ['Destination country: Malawi.','Malawi'],
+  ['Destination country: Botswana.','Botswana'],
+  ['Destination country: Lesotho.','Lesotho'],
+  ['Destination country: Swaziland.','Eswatini'],
+  ['CIF Maputo, Moçambique.','Mozambique','Maputo'],
+  ['Destination country: Angola.','Angola'],
+  ['CIF Walvis Bay, Namibia.','Namibia','Walvis Bay'],
+  ['发往刚果（金）的货','DR Congo'],
+  ['Destination country: RD Congo.','DR Congo'],
+  ['CIF Mombasa, Kenya.','Kenya','Mombasa'],
+  ['CIF Dar es Salaam, Tanzania.','Tanzania','Dar es Salaam'],
+  ['CIF Apapa, Nigeria.','Nigeria','Lagos'],
+  ['Destination country: Éthiopie.','Ethiopia'],
+  ['发往南非的货','South Africa'],
+  ['Destination country: Éthiopienne.',undefined]
+];
+for (const [text,country,port] of africanDestinations) {
+  const fields = extract(text);
+  assert.deepEqual([fields.目的国,fields.目的港],[country,port],text);
+}
+console.log('非洲目的国及港口：'+africanDestinations.length+' 项提取通过。');
+
 const heldOut = extractRuleDetails('Delivery time is 25 days. Payment terms: 75 days. Ship to Mexico.');
 assert.equal(heldOut.付款方式.value,'75 days');
 assert.equal(heldOut.目的国.value,'Mexico');
@@ -52,22 +80,35 @@ assert.deepEqual(ambiguous.数量.candidates,['100','200']);
 assert.deepEqual(ambiguous.贸易术语.candidates,['FOB','CIF']);
 assert.equal(fieldValues(ambiguous).数量,undefined);
 
-const blankModel = Object.fromEntries(Object.keys(details).map(field=>[field,null]));
+const blankModel = Object.fromEntries(Object.keys(details).map(field=>[field,quotedFields.includes(field)
+  ? {status:'missing',value:null,quotes:[],options:[]} : null]));
+const supported = (value, quote)=>({status:'extracted',value,quotes:[quote],options:[]});
 const quoteOptions = '¿Puede cotizar 500 piezas o 800 piezas, FOB o CIF? Condiciones de pago y destino pendientes.';
-const wrongPayment = await extractWithModel(quoteOptions, async ()=>({...blankModel, 付款方式:'FOB'}));
-assert.equal(wrongPayment.付款方式.status,'missing');
-assert.equal(wrongPayment.贸易术语.value,null);
-const modelOnly = await extractWithModel('Our old quote was for 600 pcs. Please quote the revised order for 700 pcs on FOB terms.',
-  async ()=>({...blankModel, 数量:'700'}));
-assert.equal(modelOnly.数量.value,'700');
+await assert.rejects(extractWithModel(quoteOptions, async ()=>({...blankModel, 付款方式:supported('FOB','FOB o CIF')})),TypeError);
+const africanModelText = 'Destination country: Swaziland. Final port of discharge: 德班.';
+const africanModel = await extractWithModel(africanModelText,async()=>({...blankModel,
+  目的国:supported('Swaziland','Destination country: Swaziland'),目的港:'德班'}));
+assert.equal(africanModel.目的国.value,'Eswatini');
+assert.equal(africanModel.目的港.value,'Durban');
+assert.deepEqual(grade(fieldValues(africanModel),[],africanModelText).hits,[]);
+const currentOrder = 'This order is for 300 boxes.';
+const modelOnly = await extractWithModel('Last time we bought 140 boxes. '+currentOrder,
+  async ()=>({...blankModel, 数量:supported('300',currentOrder)}));
+assert.equal(modelOnly.数量.value,'300');
+assert.deepEqual(modelOnly.数量.quotes,[currentOrder]);
 assert.equal(modelOnly.贸易术语.value,null);
+await assert.rejects(extractWithModel(currentOrder, async ()=>({...blankModel,数量:supported('140',currentOrder)})),TypeError);
+const both = 'Please quote both 300 and 500 boxes.';
+const multiple = await extractWithModel(both,async()=>({...blankModel,
+  数量:{status:'ambiguous',value:null,quotes:[both],options:['300','500']}}));
+assert.deepEqual(multiple.数量.options,['300','500']);
+assert.equal(fieldValues(multiple).数量,undefined);
 await assert.rejects(extractWithModel(quoteOptions, async ()=>({...blankModel, unknown:'unexpected'})),TypeError);
 await assert.rejects(extractWithModel(quoteOptions, async ()=>({...blankModel, 数量:700})),TypeError);
 await assert.rejects(extractWithModel(quoteOptions, async ()=>({付款方式:'T/T'})),TypeError);
 const mocked = await extractWithModel('From: Jamie Rowan <buyer@example.test>\nSubject: RFQ\n\nWe need 5,000 pcs of LED lamps, FOB. Contact Jamie Rowan at +1 202 555 0132.\nBest regards,\nJamie Rowan\n-----Original Message-----\nPrior body', async request=>{
-  assert.match(request.instructions,/付款方式/);
   assert.equal(request.text,'We need 5,000 pcs of LED lamps, FOB. Contact [姓名] at [电话].');
-  return JSON.stringify({...blankModel, 数量:'5000', 品类:'LED lamps'});
+  return JSON.stringify({...blankModel, 数量:supported('5000','We need 5,000 pcs of LED lamps, FOB.'), 品类:'LED lamps'});
 });
 assert.equal(mocked.数量.source,'model');
 assert.equal(mocked.品类.source,'model');

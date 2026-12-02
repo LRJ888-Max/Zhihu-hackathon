@@ -119,7 +119,8 @@
     "summaryEn": "The author recommends checking who remits the funds and verifying unclear payments. The answer also suggests using a company email channel for verification.",
     "ruleIds": [
       "PAY-06",
-      "BUYER-03"
+      "BUYER-03",
+      "PAY-02"
     ]
   },
   "PORT-E01": {

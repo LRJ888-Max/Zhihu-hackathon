@@ -23,6 +23,12 @@ for (const rule of catalogue) {
       (rule.portCountries !== undefined && (!rule.portCountries ||
         typeof rule.portCountries !== 'object' || Array.isArray(rule.portCountries) ||
         !Object.entries(rule.portCountries).length || !Object.values(rule.portCountries).every(hasText))) ||
+      (rule.transitCorridors !== undefined && (!rule.transitCorridors ||
+        typeof rule.transitCorridors !== 'object' || Array.isArray(rule.transitCorridors) ||
+        !Object.keys(rule.transitCorridors).length ||
+        !Object.entries(rule.transitCorridors).every(([port,countries])=>hasText(port) &&
+          rule.portCountries && Object.hasOwn(rule.portCountries,port) &&
+          Array.isArray(countries) && countries.length && countries.every(hasText)))) ||
       (rule.businessReview !== 'pending' && rule.businessReview !== 'approved') ||
       (rule.businessReview === 'approved' && !/^\d{4}-\d{2}-\d{2}$/.test(rule.effectiveDate)) ||
       !['zh','en','es','fr','pt'].every(lang=>hasText(rule.questions?.[lang])) ||
@@ -38,6 +44,13 @@ const compile = pattern=>new RegExp(pattern,'iu');
 export const rules = catalogue.map(rule=>rule.id==='PAY-01' || rule.domainComparison ? rule : {
   ...rule, pattern:compile(rule.pattern), context:rule.context.map(compile)
 });
+
+const transitCorridors = destinationRules.find(rule=>rule.id==='PORT-03').transitCorridors;
+
+export function isTransitCorridor(country, port) {
+  const countries = transitCorridors?.[port];
+  return Array.isArray(countries) && countries.includes(country);
+}
 
 const uncertain = /\b(?:not|never|no|don['’]t|without|if|whether|unless|sin|sans|sem|não|nunca|jamais|si)\b|(?:\bne\b|n['’])[^.!?]{0,35}\bpas\b|不(?:用|必|需要|要|接受|会|得)|无需|请勿|禁止|如果|是否|假设/iu;
 const graphemes = new Intl.Segmenter();
@@ -66,7 +79,8 @@ export function evaluateRule(rule, fields, text, signals = [], domainComparison 
   const requiredSignal = rule.requiresSignal && signals.find(signal=>signal.id===rule.requiresSignal);
   if (rule.requiresSignal && !requiredSignal) return null;
   if (rule.portCountries && (!fields.目的国 || !Object.hasOwn(rule.portCountries,fields.目的港) ||
-      rule.portCountries[fields.目的港]===fields.目的国)) return null;
+      rule.portCountries[fields.目的港]===fields.目的国 ||
+      rule.transitCorridors?.[fields.目的港]?.includes(fields.目的国))) return null;
   const clauses = text.split(/[.!?;。！？；\n]+/).map(raw=>{
     const clause = raw.normalize('NFKC');
     const signal = clause.match(rule.pattern);

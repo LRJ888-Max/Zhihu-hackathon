@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ''):
     sys.path.insert(0, str(ROOT))
 
-from F2.model import model_provider, model_status, opener
+from F2.model import load_dotenv, model_provider, model_status, opener
 from F15.server import Handler, LocalServer, mail_sessions
 
 
@@ -91,11 +91,12 @@ def running_workbench(url):
 
 
 def main():
+    load_dotenv()
     parser = argparse.ArgumentParser(description='Run the workbench locally.')
     parser.add_argument('--port', type=int, default=8766)
     parser.add_argument('--build', action='store_true', help='Build the frontend before starting.')
     model = parser.add_mutually_exclusive_group()
-    model.add_argument('--model', default=os.environ.get('KANSHAN_OLLAMA_MODEL', 'qwen2.5:0.5b'))
+    model.add_argument('--model')
     model.add_argument('--deepseek', action='store_true', help='Use DeepSeek Flash for model requests.')
     model.add_argument('--no-model', action='store_true', help='Use rules and templates only.')
     args = parser.parse_args()
@@ -118,10 +119,15 @@ def main():
         manifest = manifest_for(DIST)
     except (OSError, ValueError, AttributeError):
         parser.error('缺少有效的前端构建，请加 --build 启动')
-    os.environ['KANSHAN_OLLAMA_MODEL'] = '' if args.no_model else args.model
-    os.environ['KANSHAN_MODEL_PROVIDER'] = 'deepseek' if args.deepseek else 'ollama'
-    if args.deepseek:
-        key = os.environ.get('DEEPSEEK_API_KEY', '').strip()
+    key = os.environ.get('DEEPSEEK_API_KEY', '').strip()
+    use_deepseek = args.deepseek or (
+        args.model is None and not args.no_model and bool(key)
+        and os.environ.get('KANSHAN_MODEL_PROVIDER') == 'deepseek'
+    )
+    ollama_model = args.model if args.model is not None else os.environ.get('KANSHAN_OLLAMA_MODEL', 'qwen2.5:0.5b')
+    os.environ['KANSHAN_OLLAMA_MODEL'] = '' if args.no_model else ollama_model
+    os.environ['KANSHAN_MODEL_PROVIDER'] = 'deepseek' if use_deepseek else 'ollama'
+    if use_deepseek:
         if not key and sys.stdin.isatty():
             key = getpass('DeepSeek API key: ').strip()
         if not key:

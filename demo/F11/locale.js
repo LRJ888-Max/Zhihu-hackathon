@@ -1,4 +1,20 @@
 const messages = {
+  nextStep: ["处理建议", "Next step"],
+  checkRisk: ["查看核实依据", "Review the risk"],
+  checkDraft: ["查看回复草稿", "Review the reply"],
+  verifyBuyer: ["先核实买家企业信息", "Verify the buyer’s company first"],
+  verifyTerms: ["先核实付款条件", "Verify the payment terms first"],
+  clarifyTerms: ["先确认{fields}，再报价", "Confirm {fields} before preparing a quote"],
+  missingTerms: ["报价所需信息待确认", "Details to confirm for a quote"],
+  prepareQuote: ["可以准备报价", "Prepare a quote"],
+  knownTerms: ["已明确的报价条件", "Confirmed details for a quote"],
+  questionSources: ["追问依据", "Why we ask"],
+  destination: ["目的地", "Destination"],
+  quoteProduct: ["产品", "Product"],
+  quotePayment: ["付款方式", "Payment terms"],
+  sourceQuote: ["查看邮件原句", "View wording in the inquiry"],
+  notStated: ["未提及", "Not stated"],
+  optionsToConfirm: ["方案待选", "Options to confirm"],
   checking: ["正在核查企业域名", "Checking company domain"],
   reachable: ["网站可访问", "Website responded"],
   unknown: ["域名连通性未核实", "Website reachability unconfirmed"],
@@ -13,7 +29,7 @@ const messages = {
   run: ["开始体检", "Review inquiry"],
   reviewing: ["提取中…", "Extracting…"],
   load: ["填入示例", "Load sample"],
-  sources: ["询盘来源", "Inquiry sources"],
+  sources: ["信源与核查", "Inquiry sources and checks"],
   short: ["清洗后的询盘正文至少需要 20 个字符。", "Enter at least 20 characters after cleanup."],
   results: ["体检结果", "Review results"],
   summary: ["复制体检摘要", "Copy review summary"],
@@ -41,7 +57,6 @@ const messages = {
   buyerInformation: ["买家信息", "Buyer information"],
   buyerSender: ["发件人", "Sender"],
   buyerEmail: ["发件邮箱", "Sender email"],
-  buyerInformationEmpty: ["当前输入未提供发件人信息。", "The current inquiry has no sender details."],
   model: ["AI 提取", "AI-extracted"],
   modelChecking: ["AI 正在提取询盘信息。", "AI is extracting the inquiry details."],
   modelFailed: ["AI 提取失败，请重试。", "AI extraction failed. Please try again."],
@@ -109,6 +124,7 @@ const englishTerms = {
   "付款方式": "Payment terms",
   "认证要求": "Certifications",
   "目的港": "Destination port",
+  "内陆转运": "Inland transit",
   "异常信号": "Unusual signals",
   "买家意图": "Buyer intent",
   "全部": "All",
@@ -135,7 +151,8 @@ export function localTerm(term, locale) {
 }
 
 export function describeField(field, detail, locale, t) {
-  if (detail.value === null) return t.unrecognized;
+  if (detail.status==='ambiguous') return t.optionsToConfirm+' · '+detail.options.join(' / ');
+  if (detail.value === null) return t.notStated;
   return field==='买家意图' && locale==='en'
     ? detail.value.split('、').map(value=>localTerm(value,locale)).join(', ')
     : detail.value;

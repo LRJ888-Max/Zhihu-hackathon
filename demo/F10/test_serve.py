@@ -2,12 +2,82 @@
 
 import http.client
 import json
+import os
 import threading
 import unittest
 from functools import partial
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from F10 import serve
 from F10.serve import APP_NAME, DIST, WorkbenchHandler, LocalServer, manifest_for, running_workbench
+from F2 import model
+from F2.model import FIELDS, request_payload
+
+
+class DotenvConfiguration(unittest.TestCase):
+    def test_parses_dotenv_and_preserves_nonempty_environment(self):
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {
+            'DEEPSEEK_API_KEY': 'sk-test-environment',
+            'KANSHAN_MODEL_PROVIDER': '',
+        }, clear=True):
+            path = Path(directory) / '.env'
+            path.write_text(
+                '\n  # COMMENT=ignored\nexport DEEPSEEK_API_KEY="sk-test-placeholder"\n'
+                "KANSHAN_MODEL_PROVIDER = 'deepseek'\nDOUBLE=\"a=b\"\nPLAIN=value\n",
+                encoding='utf-8-sig',
+            )
+            model.load_dotenv(path)
+            self.assertEqual(dict(os.environ), {
+                'DEEPSEEK_API_KEY': 'sk-test-environment',
+                'KANSHAN_MODEL_PROVIDER': 'deepseek',
+                'DOUBLE': 'a=b',
+                'PLAIN': 'value',
+            })
+
+    def test_startup_loads_deepseek_without_prompt_and_honors_flags(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / '.env').write_text(
+                'KANSHAN_MODEL_PROVIDER=deepseek\nDEEPSEEK_API_KEY=sk-test-placeholder\n',
+                encoding='utf-8',
+            )
+            for flags, provider, ollama_model in (
+                ([], 'deepseek', 'qwen2.5:0.5b'),
+                (['--deepseek'], 'deepseek', 'qwen2.5:0.5b'),
+                (['--model', 'test-model'], 'ollama', 'test-model'),
+                (['--no-model'], None, ''),
+            ):
+                with (self.subTest(flags=flags),
+                      patch.dict(os.environ, clear=True),
+                      patch.object(model, '__file__', str(root / 'F2' / 'model.py')),
+                      patch('sys.argv', ['serve', *flags]),
+                      patch('sys.stdin.isatty', return_value=True),
+                      patch.object(serve, 'getpass', side_effect=AssertionError('Unexpected key prompt')),
+                      patch.object(serve, 'running_workbench', return_value=False),
+                      patch.object(serve, 'manifest_for'),
+                      patch.object(serve, 'LocalServer'),
+                      patch.object(serve, 'threading'),
+                      patch('builtins.print')):
+                    serve.main()
+                    self.assertEqual(model.model_provider(), provider)
+                    self.assertEqual(os.environ['DEEPSEEK_API_KEY'], 'sk-test-placeholder')
+                    self.assertEqual(os.environ['KANSHAN_OLLAMA_MODEL'], ollama_model)
+                    if provider == 'deepseek':
+                        self.assertEqual(model.model_status(), 'configured')
+
+
+class ModelRequest(unittest.TestCase):
+    def test_quote_schema_applies_to_four_extracted_fields(self):
+        _, _, output, _ = request_payload({'operation':'extract','text':'Please quote 700 pieces with payment in advance.'})
+        self.assertEqual(set(output['required']), set(FIELDS))
+        for field, field_schema in output['properties'].items():
+            if field in ('目的国', '数量', '贸易术语', '付款方式'):
+                self.assertEqual(set(field_schema['required']), {'status', 'value', 'quotes', 'options'})
+                self.assertEqual(field_schema['properties']['status']['enum'], ['extracted', 'missing', 'ambiguous'])
+            else:
+                self.assertEqual(field_schema, {'type': ['string', 'null']})
 
 
 class LocalWorkbench(unittest.TestCase):

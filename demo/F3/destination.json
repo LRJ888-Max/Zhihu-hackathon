@@ -78,7 +78,53 @@
       "Manila": "Philippines",
       "Jebel Ali": "United Arab Emirates",
       "Dubai": "United Arab Emirates",
-      "Felixstowe": "United Kingdom"
+      "Felixstowe": "United Kingdom",
+      "Durban": "South Africa",
+      "Cape Town": "South Africa",
+      "Port Elizabeth": "South Africa",
+      "Walvis Bay": "Namibia",
+      "Maputo": "Mozambique",
+      "Dar es Salaam": "Tanzania",
+      "Mombasa": "Kenya",
+      "Lagos": "Nigeria"
+    },
+    "transitCorridors": {
+      "Durban": [
+        "Zimbabwe",
+        "Zambia",
+        "Malawi",
+        "Botswana",
+        "Lesotho",
+        "Eswatini",
+        "DR Congo"
+      ],
+      "Walvis Bay": [
+        "Zimbabwe",
+        "Zambia",
+        "Malawi",
+        "Botswana",
+        "Lesotho",
+        "Eswatini",
+        "DR Congo"
+      ],
+      "Maputo": [
+        "Zimbabwe",
+        "Zambia",
+        "Malawi",
+        "Botswana",
+        "Lesotho",
+        "Eswatini",
+        "DR Congo"
+      ],
+      "Dar es Salaam": [
+        "Zimbabwe",
+        "Zambia",
+        "Malawi",
+        "Botswana",
+        "Lesotho",
+        "Eswatini",
+        "DR Congo"
+      ]
     },
     "reason": "明确标记的目的国和最终卸货港涉及不同国家，需要确认是否另有转运或内陆交付。",
     "reasonEn": "The stated destination country differs from the country of the final discharge port. Confirm whether there is onward transport.",

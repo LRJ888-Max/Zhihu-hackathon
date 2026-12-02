@@ -29,30 +29,29 @@
     "id": "PAY-02",
     "dimension": "付款方式",
     "field": "付款方式",
-    "reason": "对方要求仅凭付款通知或截图发货，需要和银行确认实际到账。",
-    "reasonEn": "The buyer proposes shipping based solely on payment evidence that may not establish receipt of funds.",
-    "action": "从收款银行独立核对资金状态，确认后再安排发货。",
-    "actionEn": "Verify receipt independently with the receiving bank before arranging shipment.",
+    "reason": "对方要求凭付款凭证（如 POP、水单、EFT 确认单或付款截图）发货或放货；凭证不代表资金已清算，需以收款账户实际到账为准。",
+    "reasonEn": "The buyer asks to ship or release cargo against payment proof (such as POP, EFT confirmation, or payment slip) before actual receipt of funds is confirmed.",
+    "action": "通过我方收款银行或收款平台独立核对资金实际到账后，再安排发货或放单。",
+    "actionEn": "Verify independently with the receiving bank or payment platform that the funds have cleared before shipping or releasing documents.",
     "questions": {
-      "zh": "请确认是否可以在我方银行核实实际到账后再安排发货？",
-      "en": "Can we arrange shipment after our bank confirms receipt of the funds?",
-      "es": "¿Podemos enviar el pedido después de que nuestro banco confirme la recepción del pago?",
-      "fr": "Pouvons-nous organiser la livraison après confirmation de la réception du paiement par notre banque ?",
-      "pt": "Podemos enviar o pedido após nosso banco confirmar o recebimento do pagamento?"
+      "zh": "收到您的付款说明，谢谢。请问是否可在我方银行确认款项实际到账后立即安排发货？",
+      "en": "Thank you for the payment update. Can we release the shipment as soon as our bank confirms the funds have cleared?",
+      "es": "Gracias por el aviso de pago. ¿Podemos liberar el envío en cuanto nuestro banco confirme el abono efectivo de los fondos?",
+      "fr": "Merci pour ces informations de paiement. Pouvons-nous expédier la commande dès que notre banque confirme l’encaissement effectif des fonds ?",
+      "pt": "Obrigado pelas informações de pagamento. Podemos liberar o embarque assim que nosso banco confirmar a compensação dos fundos?"
     },
     "level": "yellow",
     "version": "0.1.0",
     "effectiveDate": null,
     "businessReview": "pending",
     "evidenceIds": [
-      "FOB-E01"
+      "FOB-E01",
+      "PAY-E04"
     ],
-    "signalDescription": "FOB 下要求仅凭付款通知或截图发货",
+    "signalDescription": "要求凭付款凭证（POP、水单、EFT 确认单或截图）直接发货或放货",
     "weight": 1,
-    "context": [
-      "\\bFOB\\b"
-    ],
-    "pattern": "\\b(?:ship|release (?:the )?goods)\\b[^;.!?\\n]{0,24}\\b(?:solely|only) (?:on|against|based on) (?:the |our )?(?:payment screenshot|bank (?:payment|transfer) advice)\\b|(?:仅凭|只凭)(?:付款截图|汇款底单|银行付款通知)(?:即可|就)?(?:发货|放货)"
+    "context": [],
+    "pattern": "\\b(?:ship|dispatch|release)\\b(?:\\s+(?:(?:the|our|this|your)\\s+)?(?:goods|cargo|shipment|order|documents)\\b)?\\s+(?:(?:(?:immediately|right\\s+away|now|today|at\\s+once)\\b\\s+)?(?:(?:solely|only)\\s+(?:on|against|based\\s+on|upon\\s+receiving)\\s+|(?:against|upon\\s+receiving)\\s+)(?:(?:the|our|attached)\\s+){0,2}(?:POP|proof\\s+of\\s+payment|payment\\s+(?:screenshot|slip)|EFT\\s+(?:confirmation|proof)|remittance\\s+(?:copy|slip)|bank\\s+(?:payment|transfer)\\s+advice)\\b|(?:immediately|right\\s+away|now|today|at\\s+once)\\b\\s+(?:on|against|based\\s+on|upon\\s+receiving)\\s+(?:(?:the|our|attached)\\s+){0,2}(?:POP|proof\\s+of\\s+payment|payment\\s+(?:screenshot|slip)|EFT\\s+(?:confirmation|proof)|remittance\\s+(?:copy|slip)|bank\\s+(?:payment|transfer)\\s+advice)\\b|(?:on|against|based\\s+on|upon\\s+receiving)\\s+(?:(?:the|our|attached)\\s+){0,2}(?:POP|proof\\s+of\\s+payment|payment\\s+(?:screenshot|slip)|EFT\\s+(?:confirmation|proof)|remittance\\s+(?:copy|slip)|bank\\s+(?:payment|transfer)\\s+advice)\\b\\s+(?:immediately|right\\s+away|now|today|at\\s+once)\\b)|\\b(?:attached\\s+is|herewith|we\\s+have\\s+sent|we\\s+attached)\\s+(?:(?:the|our|attached)\\s+){0,2}(?:POP|proof\\s+of\\s+payment|payment\\s+(?:screenshot|slip)|EFT\\s+(?:confirmation|proof)|remittance\\s+(?:copy|slip)|bank\\s+(?:payment|transfer)\\s+advice)\\b\\s*,\\s*please\\s+(?:ship|dispatch|release)\\b(?:\\s+(?:(?:the|our|this|your)\\s+)?(?:goods|cargo|shipment|order|documents)\\b)?\\s+(?:immediately|right\\s+away|now|today|at\\s+once)\\b|(?:仅凭|只凭|凭)\\s*(?:(?:附上?的?|此)\\s*)?(?:\\bPOP\\b|付款截图|付款凭证|汇款底单|水单|银行付款通知|EFT\\s*(?:confirmation|确认单))\\s*(?:即可|就|先|马上|立即)?(?:安排)?(?:发货|放货|放单)|(?:已付款|已转账|已汇款|附上|发来)[^。；！？\\n]{0,18}?(?:\\bPOP\\b|付款截图|付款凭证|汇款底单|水单|银行付款通知|EFT\\s*(?:confirmation|确认单))[^。；！？\\n]{0,18}?(?:请|要求)(?:马上|立即|立刻|先)(?:安排)?(?:发货|放货|放单)"
   },
   {
     "id": "PAY-03",

@@ -6,7 +6,8 @@ import {rules} from '../F3/rules.js';
 
 const backendPort = Number(process.env.KANSHAN_BACKEND_PORT || '8768');
 const devOrigin = 'http://127.0.0.1:8767';
-const deepseekOrigin = 'http://127.0.0.1:8791';
+const modelPort = Number(process.env.KANSHAN_MODEL_PORT || '8791');
+const deepseekOrigin = 'http://127.0.0.1:'+modelPort;
 const ruleManifest = {
   name:'kanshan-rule-manifest',
   apply:'build',

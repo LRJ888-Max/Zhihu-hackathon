@@ -125,7 +125,7 @@ export default function Mailbox({onChoose, draftSource, draft, editingDraft, loc
   const statusCode = status === 'Failed to fetch' ? 'MAIL_SERVICE_UNAVAILABLE' : status;
   const statusText = errors[statusCode] ?? status;
   return <section className="desk-card desk-mailbox">
-    <div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-bold">{en ? 'QQ Mail' : 'QQ 邮箱'}</h2><p className="mt-1 text-xs text-neutral-500">{en ? 'Select a message and prepare a reply' : '选择询盘，体检后写入草稿箱'}</p></div>{token && <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800"><span className="size-1.5 rounded-full bg-emerald-600" />{en ? 'Connected' : '已连接'}</span>}</div>
+    <div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-bold">{en ? 'QQ Mail' : 'QQ 邮箱'}</h2><p className="mt-1 text-xs text-neutral-500">{en ? 'Select a message and prepare a reply' : '选择询盘，体检后写入草稿箱'}</p></div>{token && <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800"><span className="size-1.5 rounded-full bg-emerald-600" />{en ? 'Connected' : '已连接'}</span>}</div>
     {!token ? <form className="desk-mail-form" onSubmit={event=>{
       event.preventDefault();
       run(async()=>{
@@ -144,11 +144,11 @@ export default function Mailbox({onChoose, draftSource, draft, editingDraft, loc
         <button className={button} disabled={busy || loading} onClick={()=>{setStatus('');setRefresh(refresh+1);}}>{loading ? (en ? 'Syncing…' : '正在同步…') : (en ? 'Refresh inbox' : '刷新收件箱')}</button>
         <button className={button} disabled={busy} onClick={()=>run(async()=>{await request('disconnect',{},token);clearConnection();setStatus(en ? 'Disconnected.' : '已断开。');})}>{en ? 'Disconnect' : '断开连接'}</button>
       </div>
-      <div className="mt-5 overflow-hidden rounded-xl border border-[#e5e7eb]">
-        <div className="flex items-center justify-between gap-3 bg-[#fafafa] px-4 py-3">
+      <div className="mt-3 overflow-hidden rounded-xl border border-[#e5e7eb]">
+        <div className="flex items-center justify-between gap-2 bg-[#fafafa] px-3 py-2">
           <div><h3 className="text-sm font-semibold text-neutral-900">{en ? 'Inbox' : '收件箱'}</h3>
             <p className="mt-0.5 text-xs text-neutral-500">{en ? 'Select a message to review' : '选择一封邮件开始体检'}</p></div>
-          <span className="rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs text-neutral-500">{visible.length} {en ? 'messages' : '封'}</span>
+          <span className="shrink-0 whitespace-nowrap rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs text-neutral-500">{visible.length} {en ? 'messages' : '封'}</span>
         </div>
         {items.length > 0 && <div className="desk-filters px-3" role="group" aria-label={en ? 'Inbox filter' : '收件箱筛选'}>
           {inboxFilters.map(([id,zh,label])=><button type="button" key={id} aria-pressed={id===filter} className={button}
@@ -157,22 +157,22 @@ export default function Mailbox({onChoose, draftSource, draft, editingDraft, loc
         {visible.length === 0 ? <p className="border-t border-neutral-100 px-4 py-6 text-sm text-neutral-500">
           {items.length ? (en ? 'No messages match this filter.' : '没有符合筛选条件的邮件。') : (en ? 'Recent messages will appear here.' : '最近邮件将显示在这里。')}
         </p> :
-          <ul className="max-h-80 overflow-y-auto border-t border-neutral-100">
+          <ul className="max-h-72 overflow-y-auto border-t border-neutral-100">
             {visible.map(item => {
               const sender = displaySender(item.from);
               const active = selected?.uid === item.uid;
               return <li key={item.uid} className="border-b border-neutral-100 last:border-b-0">
                 <button type="button" aria-pressed={active} onClick={()=>choose(item)} disabled={busy}
-                  className="desk-mail-row group flex min-h-[72px] w-full items-start gap-2 px-3 py-2.5 text-left">
+                  className="desk-mail-row group flex min-h-[64px] w-full items-start gap-2 px-3 py-2 text-left">
                   <span aria-hidden="true" className={'mt-0.5 grid size-8 shrink-0 place-items-center rounded-md text-xs font-semibold '+(active?'bg-[#d9e8da] text-[#305641]':'bg-neutral-100 text-neutral-600')}>{sender.name.trim().slice(0,1).toUpperCase() || '·'}</span>
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-baseline justify-between gap-3">
-                      <span className="truncate text-sm font-semibold text-neutral-900">{sender.name}</span>
-                      <time className="shrink-0 text-xs text-neutral-500" dateTime={Number.isNaN(new Date(item.date).getTime()) ? undefined : new Date(item.date).toISOString()}>{displayDate(item.date,locale)}</time>
+                      <span className="truncate text-sm font-semibold leading-4 text-neutral-900">{sender.name}</span>
+                      <time className="shrink-0 text-xs leading-4 text-neutral-500" dateTime={Number.isNaN(new Date(item.date).getTime()) ? undefined : new Date(item.date).toISOString()}>{displayDate(item.date,locale)}</time>
                     </span>
-                    <span className="mt-1 block truncate text-sm text-neutral-800">{item.subject || (en ? '(No subject)' : '（无主题）')}</span>
-                    <span className="mt-1 block text-xs text-neutral-500">{item.unconfirmed ? (en ? 'Check Drafts' : '草稿待核对') : isProcessed(item) ? (en ? 'Draft saved' : '已处理') : (en ? 'Pending' : '待处理')}{item.threadSize > 1 && (' · '+item.threadSize+(en ? ' messages in thread' : ' 封会话邮件'))}</span>
-                    {sender.address && <span className="mt-0.5 block truncate text-xs text-neutral-500">{sender.address}</span>}
+                    <span className="block truncate text-sm leading-4 text-neutral-800">{item.subject || (en ? '(No subject)' : '（无主题）')}</span>
+                    <span className="block text-xs leading-3.5 text-neutral-500">{item.unconfirmed ? (en ? 'Check Drafts' : '草稿待核对') : isProcessed(item) ? (en ? 'Draft saved' : '已处理') : (en ? 'Pending' : '待处理')}{item.threadSize > 1 && (' · '+item.threadSize+(en ? ' messages in thread' : ' 封会话邮件'))}</span>
+                    {sender.address && <span className="block truncate text-xs leading-3.5 text-neutral-500">{sender.address}</span>}
                   </span>
                   <span aria-hidden="true" className="mt-1 shrink-0 text-sm text-neutral-400">{active ? '✓' : '›'}</span>
                 </button>
@@ -180,8 +180,8 @@ export default function Mailbox({onChoose, draftSource, draft, editingDraft, loc
             })}
           </ul>}
       </div>
-      {selected && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#f0f4ed] px-3 py-3">
-        <p className="min-w-0 text-sm text-neutral-700"><span className="text-neutral-500">{en ? 'Selected' : '已选择'} · </span><span className="font-medium break-words">{selected.subject || (en ? '(No subject)' : '（无主题）')}</span></p>
+      {selected && <div className="mt-3 grid gap-2 rounded-lg bg-[#f0f4ed] px-3 py-2">
+        <p className="min-w-0 text-sm text-neutral-700 [overflow-wrap:anywhere]"><span className="text-neutral-500">{en ? 'Selected' : '已选择'} · </span><span className="font-medium break-words">{selected.subject || (en ? '(No subject)' : '（无主题）')}</span></p>
         <button className={button} disabled={busy || !canDraft || !liveSelection || !draft || saved || liveSelection.unconfirmed || !draftMatchesSelection} onClick={writeDraft}>{en ? 'Save reply to Drafts' : '写入邮箱草稿箱'}</button>
         {!canDraft && <p className="w-full text-xs text-neutral-500">{en ? 'Drafts folder is unavailable. Copy the generated reply.' : '未识别到可用的草稿箱，请复制生成的回复。'}</p>}
         {!draft && <p className="w-full text-xs text-neutral-500">{editingDraft

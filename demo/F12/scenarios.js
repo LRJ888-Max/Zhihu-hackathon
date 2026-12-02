@@ -1,11 +1,12 @@
 import {clean} from '../F1/clean.js';
-import {extract,extractRuleDetails} from '../F2/extract.js';
+import {extract,extractRuleDetails,quotedFields} from '../F2/extract.js';
 import {grade} from '../F5/grade.js';
-import {draft} from '../F6/draft.js';
+import {draft,draftQuestions} from '../F6/draft.js';
+import {localTerm} from '../F11/locale.js';
 import {inquiryLanguage} from '../F6/language.js';
 import {allowed, draftIssue} from '../F7/guard.js';
 import {recommend} from '../F8/experts.js';
-import {rules} from '../F3/rules.js';
+import {isTransitCorridor,rules} from '../F3/rules.js';
 import answers from '../F4/answers.json' with {type:'json'};
 import {compareBuyerDomains,domainSignal} from '../F13/domain.js';
 import {readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
@@ -309,6 +310,127 @@ test('普通转运、同国港口、未起运改港及正常企业采购不误�
   }
 });
 
+test('PAY-02 识别非 FOB 凭证催发货，保留双证据和五语到账核实追问',()=>{
+  const cases = [
+    'CIF Durban, South Africa. We have paid by EFT; attached is our POP, please release the shipment immediately.',
+    'Please dispatch the order against our EFT confirmation right away.',
+    '附上水单，请马上安排发货。',
+    'Please ship the goods immediately based on the attached proof of payment.',
+    'Please release the cargo on our payment slip today.',
+    'Please dispatch upon receiving our EFT proof.',
+    'Please release the order only on our remittance copy.',
+    'We have sent the remittance slip, please ship the order at once.',
+    'Please release the documents against our bank transfer advice.',
+    'Please ship solely on our bank payment advice.',
+    '凭此付款凭证即可安排放货。',
+    '收到后只凭 POP 先放单。',
+    '凭附上的汇款底单先发货。',
+    '凭银行付款通知即可发货。'
+  ];
+  for (const raw of cases) {
+    const text = clean(raw);
+    const fields = extract(text);
+    const risk = grade(fields,[],text);
+    assert.equal(risk.level,'yellow',raw);
+    assert.deepEqual(risk.hits.map(hit=>hit.id),['PAY-02'],raw);
+    const [hit] = risk.hits;
+    assert.ok(text.includes(hit.signal),raw);
+    assert.equal(hit.evidence,hit.evidenceList[0]);
+    assert.deepEqual(hit.evidenceList.map(entry=>entry.url),[answers['FOB-E01'].url,answers['PAY-E04'].url]);
+    for (const lang of ['zh','en','es','fr','pt']) {
+      const reply = draft(fields,risk.hits,lang,0);
+      assert.ok(reply.includes(hit.questions[lang]),lang+': '+raw);
+      assert.ok(allowed(reply,lang),lang+': '+raw);
+    }
+  }
+  const baseline = '30% deposit, balance before shipment. We will send the POP so your bank can verify receipt before shipment.';
+  assert.equal(grade(extract(baseline),[],baseline).level,'green');
+  for (const raw of [
+    baseline,
+    'Do not ship solely on the payment screenshot.',
+    'Please verify actual receipt before shipment.',
+    '30% deposit, balance before shipment. We will send the POP for your finance reference.',
+    'We have wired the deposit and attached the remittance slip so your bank can verify receipt before shipment.',
+    'Please ship the goods based on our proof of payment.',
+    '请勿仅凭付款截图发货。'
+  ]) {
+    const text = clean(raw);
+    assert.deepEqual(grade(extract(text),[],text).hits,[],raw);
+  }
+});
+
+test('PORT-03 走廊保持绿档，五语追问遵守三问上限，非走廊仍报黄',()=>{
+  const corridors = [
+    ['Destination country: Zimbabwe. Final port of discharge: Durban.','Zimbabwe','Durban'],
+    ['目的国：赞比亚。最终卸货港：鲸湾港。','Zambia','Walvis Bay'],
+    ['目的国：马拉维。最终卸货港：马普托。','Malawi','Maputo'],
+    ['目的国：刚果（金）。最终卸货港：达累斯萨拉姆。','DR Congo','Dar es Salaam']
+  ];
+  const transit = {
+    zh:'请确认清关代理和陆运段由谁负责。',
+    en:'Could you confirm who will handle customs clearance and the overland transport leg?',
+    es:'¿Puede confirmar quién se encargará del despacho aduanero y del tramo de transporte terrestre?',
+    fr:'Pouvez-vous confirmer qui prendra en charge le dédouanement et le transport terrestre ?',
+    pt:'Pode confirmar quem ficará responsável pelo desembaraço aduaneiro e pelo transporte terrestre?'
+  };
+  for (const [route,country,port] of corridors) {
+    const text = clean(route+' Product: solar lamps. Qty: 500. 30% deposit, balance before shipment.');
+    const fields = extract(text);
+    assert.deepEqual([fields.目的国,fields.目的港],[country,port]);
+    assert.equal(isTransitCorridor(country,port),true);
+    const risk = grade(fields,[],text);
+    assert.equal(risk.level,'green',route);
+    assert.deepEqual(risk.hits,[],route);
+    assert.deepEqual(risk.needsConfirmation,[],route);
+    for (const [lang,question] of Object.entries(transit)) {
+      assert.deepEqual(draftQuestions(fields,risk.hits,lang),[{text:question,field:'内陆转运'}]);
+      const reply = draft(fields,risk.hits,lang,0);
+      assert.ok(reply.includes(question),lang+': '+route);
+      assert.ok(allowed(reply,lang),lang+': '+route);
+    }
+  }
+  assert.equal(localTerm('内陆转运','en'),'Inland transit');
+  assert.deepEqual(draftQuestions(extract(corridors[0][0]),[],'en').map(question=>question.field),
+    ['付款方式','数量','品类']);
+  assert.equal(isTransitCorridor('Zimbabwe',undefined),false);
+  assert.equal(isTransitCorridor('Zimbabwe','constructor'),false);
+  for (const raw of [
+    'Destination country: Nigeria. Final port of discharge: Durban.',
+    '目的国：南非。最终卸货港：拉各斯。',
+    'Destination country: Germany. Final port of discharge: Rotterdam.'
+  ]) {
+    const text = clean(raw);
+    const fields = extract(text);
+    assert.equal(isTransitCorridor(fields.目的国,fields.目的港),false);
+    const risk = grade(fields,[],text);
+    assert.equal(risk.level,'yellow',raw);
+    assert.deepEqual(risk.hits.map(hit=>hit.id),['PORT-03'],raw);
+  }
+});
+
+test('南非德班首单预付为绿，货到长账期为红，全额赊账为黄',()=>{
+  const cases = [
+    ['This is our first order. Product: solar lamps. Qty: 500. CIF Durban, South Africa. ',[
+      ['30% deposit, balance before shipment.','green',[]],
+      ['60-day payment terms after delivery.','red',['PAY-01']],
+      ['We request full payment on open account.','yellow',['PAY-05']]
+    ]],
+    ['这是我们的首单。产品：太阳能灯。数量 500 件。CIF 德班，南非。',[
+      ['30% 定金，余款发货前付清。','green',[]]
+    ]]
+  ];
+  for (const [order,terms] of cases) {
+    for (const [payment,level,ids] of terms) {
+      const text = clean(order+payment);
+      const fields = extract(text);
+      assert.deepEqual([fields.目的国,fields.目的港],['South Africa','Durban']);
+      const risk = grade(fields,[],text);
+      assert.equal(risk.level,level,text);
+      assert.deepEqual(risk.hits.map(hit=>hit.id),ids,text);
+    }
+  }
+});
+
 test('风险命中保留全角符号和数字的原文',()=>{
   const text = clean('这是我们首次合作。采购 800 件，ＦＯＢ 宁波，发货后 ６０ 天付款。');
   const result = grade(extract(text),[],text);
@@ -448,12 +570,14 @@ test('草稿带上本轮询盘要点并追问缺失信息',()=>{
 
 test('模型抽取提交脱敏文本，格式错误最多重试一次',async()=>{
   const raw = 'From: Casey Hart <casey@example.test>\nSubject: Quote\n\nWe need 750 pcs, FOB. Casey Hart is interested in solar lamps.';
-  const modelFields = Object.fromEntries(Object.keys(extractRuleDetails(raw)).map(name=>[name,null]));
+  const modelFields = Object.fromEntries(Object.keys(extractRuleDetails(raw)).map(name=>[name,quotedFields.includes(name)
+    ? {status:'missing',value:null,quotes:[],options:[]} : null]));
   let calls = 0;
   const result = await extractModelDetails(raw,async payload=>{
     assert.deepEqual(payload,{operation:'extract',text:'We need 750 pcs, FOB. [姓名] is interested in solar lamps.'});
     calls++;
-    return calls===1 ? 'not JSON' : JSON.stringify({...modelFields,数量:'750',品类:'solar lamps'});
+    const quote = calls===1 ? 'We need 750 cartons.' : 'We need 750 pcs, FOB.';
+    return JSON.stringify({...modelFields,数量:{status:'extracted',value:'750',quotes:[quote],options:[]},品类:'solar lamps'});
   });
   assert.equal(calls,2);
   assert.equal(result.attempts,2);
@@ -461,7 +585,7 @@ test('模型抽取提交脱敏文本，格式错误最多重试一次',async()=>
   assert.equal(result.details.数量.source,'model');
   assert.equal(result.details.贸易术语.value,null);
   assert.equal(result.details.品类.source,'model');
-  const grounded = await extractModelDetails(raw,async()=>JSON.stringify({...modelFields,付款方式:'未知',品类:'solar lamps'}));
+  const grounded = await extractModelDetails(raw,async()=>JSON.stringify({...modelFields,品类:'solar lamps'}));
   assert.equal(grounded.details.目的国.value,null);
   assert.equal(grounded.details.付款方式.value,null);
   assert.equal(grounded.details.品类.value,'solar lamps');
@@ -471,6 +595,14 @@ test('模型抽取提交脱敏文本，格式错误最多重试一次',async()=>
     return JSON.stringify({...modelFields,品类:'Please visit fake-model.ai'});
   }),null);
   assert.equal(calls,2);
+});
+
+test('数量有两个报价方案时询问买家选择，草稿不复述为已确认的数量',()=>{
+  const details = {数量:{value:null,status:'ambiguous',options:['300','500']}};
+  const reply = draft({},[],'en',0,details);
+  assert.match(reply,/Which order quantity should we use, 300 or 500\?/);
+  assert.doesNotMatch(reply,/order details/);
+  assert.equal(allowed(reply,'en'),true);
 });
 
 test('模型选择问候和收尾，守门保留原追问并拦截链接、价格和承诺',async()=>{

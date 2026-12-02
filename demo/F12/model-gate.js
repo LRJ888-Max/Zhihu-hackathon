@@ -20,6 +20,8 @@ const timings = [];
 let parsed = 0;
 let polished = 0;
 let replyPass = 0;
+let maxCalls = 0;
+let calls = 0;
 const selectedByLanguage = {};
 
 function compareKey(value, field) {
@@ -30,6 +32,7 @@ function compareKey(value, field) {
 }
 
 async function request(payload) {
+  calls++;
   const response = await fetch(modelEndpoint,{
     method:'POST',headers:{Origin:'http://127.0.0.1:'+webPort,'Content-Type':'application/json'},
     body:JSON.stringify(payload),signal:AbortSignal.timeout(14500)
@@ -41,6 +44,7 @@ async function request(payload) {
 }
 
 for (const item of cases) {
+  calls = 0;
   const text = clean(item.text);
   const start = performance.now();
   let model;
@@ -50,8 +54,10 @@ for (const item of cases) {
     model = null;
   }
   if (!model) {
-    timings.push(Math.round(performance.now()-start));
-    console.log(item.id,item.language,'modelExtracted=false');
+    const ms = Math.round(performance.now()-start);
+    timings.push(ms);
+    maxCalls = Math.max(maxCalls,calls);
+    console.log(item.id,item.language,'modelExtracted=false','calls='+calls,'ms='+ms);
     continue;
   }
   parsed++;
@@ -60,12 +66,12 @@ for (const item of cases) {
   for (const field of compared) {
     const actual = fields[keys[field]] ?? null;
     if (compareKey(actual,field)===compareKey(item.expected[field],field)) stats[field]++;
-    else console.log(item.id,field,JSON.stringify({expected:item.expected[field],actual}));
+    else console.log(item.id,item.language,field,JSON.stringify({expected:item.expected[field],actual}));
   }
   let reply;
   if (model.attempts===1) {
     try {
-      reply = (await selectModelDrafts(fields,hits,item.language,request))[item.language];
+      reply = (await selectModelDrafts(fields,hits,item.language,request,model.details))[item.language];
     } catch {
       reply = undefined;
     }
@@ -74,13 +80,15 @@ for (const item of cases) {
     polished++;
     selectedByLanguage[item.language] = (selectedByLanguage[item.language] || 0)+1;
   }
-  if (allowed(reply ?? draft(fields,hits,item.language,0),item.language)) replyPass++;
+  if (allowed(reply ?? draft(fields,hits,item.language,0,model.details),item.language)) replyPass++;
   const ms = Math.round(performance.now()-start);
   timings.push(ms);
-  console.log(item.id,item.language,'modelExtracted='+Boolean(model),'modelPolished='+Boolean(reply),'ms='+ms);
+  maxCalls = Math.max(maxCalls,calls);
+  console.log(item.id,item.language,'modelExtracted='+Boolean(model),'modelPolished='+Boolean(reply),'calls='+calls,'ms='+ms);
 }
 
 timings.sort((a,b)=>a-b);
-console.log(JSON.stringify({caseCount:cases.length, parsed, polished, replyPass, stats, selectedByLanguage,
+console.log(JSON.stringify({caseCount:cases.length, parsed, polished, replyPass, stats, selectedByLanguage, maxCalls,
   p95Ms:timings[Math.ceil(.95*timings.length)-1], maxMs:timings.at(-1)}));
-if (parsed!==cases.length || replyPass!==cases.length || Object.values(stats).some(value=>value<cases.length*.9)) process.exitCode=1;
+if (parsed!==cases.length || replyPass!==cases.length || maxCalls>2 ||
+    Object.values(stats).some(value=>value<cases.length*.9)) process.exitCode=1;
