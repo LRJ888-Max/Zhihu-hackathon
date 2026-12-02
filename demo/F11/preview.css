@@ -181,6 +181,13 @@
 
 .desk-input:focus { border-color: var(--focus); }
 .desk-mailbox { padding: 14px; }
+.desk-mail-channels { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; margin-bottom: 8px; }
+.desk-mail-channels .desk-button { min-width: 0; justify-content: center; gap: 4px; padding-inline: 3px; font-size: 12px; }
+.desk-mail-channels .desk-button[aria-pressed="true"] { border-color: #b9cebf; background: #edf3eb; color: #305641; }
+.desk-mail-online { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: #19834c; }
+.desk-webhook { margin-top: 12px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.desk-webhook summary { cursor: pointer; }
+.desk-webhook p { margin-top: 4px; }
 .desk-mail-form { display: grid; justify-items: start; gap: 9px; margin-top: 11px; }
 .desk-mail-form label { width: 100%; display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
 .desk-mail-form .desk-input { background: #f7f7f8; }

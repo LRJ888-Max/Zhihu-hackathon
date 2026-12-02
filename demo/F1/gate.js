@@ -173,3 +173,49 @@ assert.equal(footer.text,'Quote 600 units. Payment before shipment.');
 assert.equal(buyerDomain(footer.domainSource),'example.test');
 assert.equal(footer.buyerContact,null);
 console.log('F1 clean and redact: '+cases.length+'/'+cases.length);
+
+
+const chatCases = [
+  [
+    '[12/2/26, 14:30:15] Thabo Mokoena: Hello, we need 500 pcs.\n[2026-12-02 14:30] +27 82 555 0198: Please quote CIF Durban for Thabo Mokoena.\n2026/12/2 14:30 - Thabo (+27 82 555 0198): Attached is our POP. Call +27 82 555 0198 or write to demo@example.test.',
+    'Hello, we need 500 pcs.\nPlease quote CIF Durban for [姓名].\nAttached is our POP. Call [电话] or write to [邮箱].',
+    {phone:'+27 82 555 0198',whatsapp:'27825550198',name:'Thabo'}
+  ],
+  [
+    'Please quote 500 pcs.\nBest regards,\nDemo Buyer\nTel: +27 11 555 0198\n> WhatsApp: +1 202 555 0199\n-----Original Message-----\nWhatsApp: +1 202 555 0188',
+    'Please quote 500 pcs.',
+    {phone:'+27 11 555 0198',whatsapp:'27115550198',name:null}
+  ],
+  [
+    'Please quote 500 pcs.\nTel: 011 555 0198',
+    'Please quote 500 pcs.\nTel: [电话]',
+    {phone:'011 555 0198',whatsapp:null,name:null}
+  ],
+  [
+    'Please quote 500 pcs.\nWhatsApp: 00 27 11 555 0198',
+    'Please quote 500 pcs.\nWhatsApp: [电话]',
+    {phone:'00 27 11 555 0198',whatsapp:'27115550198',name:null}
+  ],
+  [
+    '2026/12/2 14:30 - Old Name (+27 11 555 0198): Please quote for Demo Buyer at 27825550198 or call 011 555 0198.',
+    'Please quote for [姓名] at [电话] or call [电话].',
+    {phone:'+27825550198',whatsapp:'27825550198',name:'Demo Buyer'},
+    {whatsapp:'27825550198',phone:'+27825550198',name:'Demo Buyer'}
+  ],
+  [
+    '2026-12-02 14:30: ordinary email text.\n> 27115550198\n>> Please call +27 11 555 0198.',
+    '2026-12-02 14:30: ordinary email text.',
+    null
+  ],
+  [
+    'Please quote 500 pcs.\n电话：13812345678',
+    'Please quote 500 pcs.\n电话：[电话]',
+    {phone:'13812345678',whatsapp:'8613812345678',name:null}
+  ]
+];
+for (const [raw,text,buyerPhone,source] of chatCases) {
+  const result = prepareInquiry(raw,undefined,source);
+  assert.equal(result.text,text);
+  assert.deepEqual(result.buyerPhone,buyerPhone);
+}
+console.log('F1 WhatsApp and buyer phone: '+chatCases.length+'/'+chatCases.length);

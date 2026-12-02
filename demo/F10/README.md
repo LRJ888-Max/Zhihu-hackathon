@@ -12,11 +12,15 @@ DeepSeek Flash 提取询盘字段并选择草稿措辞。发送给模型的是�
 
 已有构建时可省略 `--build`。若端口已有工作台运行，重复启动会提示现有地址。要换用另一个检出目录的构建，请先在旧进程的终端按 Ctrl+C，再从新目录启动。
 
-本机工作台可从 Git 忽略的 `demo/.env` 读取默认 QQ 邮箱。在原有模型配置下追加以下两行，将占位值换成自己的邮箱地址和客户端授权码。重启后端后，打开或刷新页面会自动连接并同步收件箱。缺少任一配置时可手动连接。仅在本机使用此配置。
+本机工作台从 Git 忽略的本地配置分别读取 QQ 与 Gmail 的账号凭证，支持双邮箱并行连接。WhatsApp 回调通过同一端口的 GET/POST /mail-api/whatsapp/webhook 提供，GET 保留 Meta 验证 query，POST 对原始请求体验签。所有占位符、独立服务路径和回调说明见 [F15 收件与草稿箱](../F15/README.md)。
+
+现有本机配置中可按需补充以下项目，示例值均为占位符。
 
 ```dotenv
-QQ_MAIL_ADDRESS=your-account@qq.com
-QQ_MAIL_AUTH_CODE=your-client-auth-code
+GMAIL_ADDRESS=your-account@gmail.com
+GMAIL_APP_PASSWORD=your-google-app-password
+WHATSAPP_VERIFY_TOKEN=your-webhook-verify-token
+WHATSAPP_APP_SECRET=your-meta-app-secret
 ```
 
 升级到四字段带原句的抽取协议时，使用 `--build` 并启动新的 Python 服务。若需要先保留旧进程，可用 `--port 8792`，并从 8792 打开新版工作台。前端构建与旧端口共用目录，切换期间请使用新版服务所在的端口完成体检。
@@ -25,4 +29,4 @@ QQ_MAIL_AUTH_CODE=your-client-auth-code
 
 用 `--model <name>` 可显式选择 Ollama。使用 `--no-model` 启动可查看界面，体检需要可用的模型接口。[本机健康检查](http://127.0.0.1:8766/health)可查看已加载规则数和模型状态。
 
-前端构建后可运行 `python -m unittest -v F10.test_serve F15.test_server` 验证路由、邮箱和会话。公网部署按本轮要求暂缓。
+前端构建后可运行 `python -m unittest -v F10.test_serve F15.test_server` 验证同源路由、双邮箱会话与 Meta 回调。公网回调验收需要可达的 HTTPS 地址及 Meta 测试配置。

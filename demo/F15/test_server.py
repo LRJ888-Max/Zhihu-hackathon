@@ -1,5 +1,6 @@
 """Offline tests of the actual HTTP handlers, using an in-memory IMAP server."""
 import email
+import hmac
 import http.client
 import json
 import os
@@ -9,8 +10,12 @@ from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from email import policy
 from email.message import EmailMessage
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from urllib.parse import urlencode
 from F15 import server
+from F15.server import connection as imap_connection
 
 
 class FakeMailbox:
@@ -60,7 +65,9 @@ class QQFlow(unittest.TestCase):
         self.addCleanup(environment.stop)
         self.mailbox = FakeMailbox()
         self.other = FakeMailbox('other-buyer', 950)
-        self.mailboxes = {'tester@qq.com':self.mailbox, 'other@qq.com':self.other}
+        self.gmail = FakeMailbox('gmail-buyer', 850)
+        self.gmail.folders = [br'(\HasNoChildren) "/" "[Gmail]/Drafts"']
+        self.mailboxes = {'tester@qq.com':self.mailbox, 'other@qq.com':self.other, 'test-account@googlemail.com':self.gmail}
         self.revoked = set()
         self.now = 100
         self.sessions = server.MailSessions(ttl=60, clock=lambda: self.now)
@@ -116,6 +123,44 @@ class QQFlow(unittest.TestCase):
         with self.sessions.access(result['token']) as session:
             self.assertEqual(self.sessions.credentials(session), ('tester@qq.com', 'mock-code'))
         self.assertEqual(self.request('/list', token=result['token'])[0], 200)
+
+    def test_gmail_route_and_application_password(self):
+        for address, host in [('test-account@qq.com','imap.qq.com'), ('test-account@gmail.com','imap.gmail.com'),
+                              ('test-account@googlemail.com','imap.gmail.com')]:
+            with self.subTest(address=address), patch('F15.server.imaplib.IMAP4_SSL') as connect:
+                with imap_connection((address, 'mock-code')) as inbox:
+                    inbox.login.assert_called_once_with(address, 'mock-code')
+                self.assertEqual(connect.call_args.args, (host, 993))
+        self.assertEqual(self.request('/connect',{'provider':'qq','address':'test-account@gmail.com','code':'mock-code'})[0],400)
+        self.assertEqual(self.request('/connect',{'provider':'gmail','address':'tester@qq.com','code':'mock-code'})[0],400)
+        self.assertEqual(self.request('/connect',{'provider':'unknown','auto':True})[0],400)
+
+    def test_gmail_auto_and_parallel_qq_drafts_are_isolated(self):
+        with patch.dict(os.environ, {'QQ_MAIL_ADDRESS':'tester@qq.com', 'QQ_MAIL_AUTH_CODE':'mock-code',
+                                    'GMAIL_ADDRESS':'test-account@googlemail.com','GMAIL_APP_PASSWORD':'mock- code'}, clear=True):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda provider: self.request('/connect',{'auto':True,'provider':provider}), ('qq','gmail')))
+            for status, result in results:
+                self.assertEqual(status,200)
+                self.assertEqual(set(result),{'configured','address','token','canDraft'})
+                self.assertTrue(result['configured'] and result['canDraft'])
+            first, second = [result['token'] for _, result in results]
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(self.request('/connect',{'auto':True,'provider':'gmail'}),(200,{'configured':False}))
+        with self.sessions.access(second) as session:
+            self.assertEqual(self.sessions.credentials(session), ('test-account@googlemail.com', 'mock-code'))
+        a, = self.request('/list',token=first)[1]['items']
+        b, = self.request('/list',token=second)[1]['items']
+        self.assertEqual(a['uid'], b['uid'])
+        self.assertNotEqual(a['body'], b['body'])
+        self.assertEqual(self.request('/draft',{'uid':b['uid'],'body':'Reply Gmail'},second),(200,{'ok':True}))
+        self.assertEqual(self.gmail.saved[0][0], b'"[Gmail]/Drafts"')
+        self.assertEqual(self.mailbox.saved, [])
+        self.assertFalse(self.request('/list',token=first)[1]['items'][0]['processed'])
+        self.assertEqual(self.request('/disconnect',token=first)[0],200)
+        self.assertTrue(self.request('/list',token=second)[1]['items'][0]['processed'])
+        self.gmail.folders += [br'(\Drafts) "/" "[Gmail]/Brouillons"']
+        self.assertEqual(server.drafts_folder(self.gmail),b'"[Gmail]/Brouillons"')
 
     def test_g21_g22(self):
         access = self.connect()
@@ -289,6 +334,176 @@ class QQFlow(unittest.TestCase):
         self.assertEqual(payload['model'], 'deepseek-flash')
         self.assertEqual(payload['response_format'], {'type':'json_object'})
         self.assertIn(data['text'], payload['messages'][1]['content'])
+
+
+def webhook_payload(*messages):
+    return {'object':'whatsapp_business_account','entry':[{'changes':[{'field':'messages','value':{
+        'contacts':[{'wa_id':'27825550198','profile':{'name':'Demo Buyer'}}],
+        'messages':list(messages),
+    }}]}]}
+
+
+def whatsapp_message(uid, timestamp='1764655200'):
+    return {'id':uid,'from':'27825550198','timestamp':timestamp,
+            'type':'text','text':{'body':'Please quote 500 solar work lights.'}}
+
+
+class WhatsAppFlow(unittest.TestCase):
+    def setUp(self):
+        self.auth_dir = Path(self.enterContext(TemporaryDirectory()))
+        self.bridge = server.WhatsAppBridge(self.auth_dir)
+        self.enterContext(patch.object(server, 'whatsapp_bridge', self.bridge))
+        self.launch = self.enterContext(patch.object(server.subprocess, 'Popen',
+                                                   side_effect=AssertionError('Real bridge launched in a unit test')))
+        environment = patch.dict(os.environ, {'WHATSAPP_VERIFY_TOKEN':'test-verify-token','WHATSAPP_APP_SECRET':'test-app-secret'})
+        environment.start()
+        self.addCleanup(environment.stop)
+        messages = patch.object(server, 'whatsapp_messages', server.deque(maxlen=50))
+        messages.start()
+        self.addCleanup(messages.stop)
+        self.server = server.ThreadingHTTPServer(('127.0.0.1',0), server.Handler)
+        threading.Thread(target=self.server.serve_forever,daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def http(self, path, method='GET', body=None, headers=None):
+        with_connection = http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=2)
+        try:
+            with_connection.request(method,path,body,headers or {})
+            response = with_connection.getresponse()
+            return response.status,response.getheader('Content-Type'),response.read()
+        finally:
+            with_connection.close()
+
+    def test_subscription_handshake(self):
+        query = {'hub.mode':'subscribe','hub.verify_token':'test-verify-token','hub.challenge':'+test & challenge'}
+        path = '/whatsapp/webhook?'
+        self.assertEqual(self.http(path+urlencode(query)),(200,'text/plain; charset=utf-8',b'+test & challenge'))
+        for changes in ({'hub.verify_token':'wrong'}, {'hub.mode':'invalid'}, {'hub.challenge':''}):
+            self.assertEqual(self.http(path+urlencode({**query, **changes}))[0],403)
+
+    def test_signed_receive_replay_and_origin_protected_list(self):
+        path = '/whatsapp/webhook'
+        message = whatsapp_message('wamid.fixture')
+        message['text']['body'] += '\x00'+'x'*5000
+        body = json.dumps(webhook_payload(message, {'id':'image','type':'image'})).encode()
+        signature = 'sha256='+hmac.new(b'test-app-secret',body,'sha256').hexdigest()
+        for headers in ({}, {'X-Hub-Signature-256':'sha256='+'0'*64}):
+            self.assertEqual(self.http(path,'POST',body,headers)[0],403)
+        headers = {'X-Hub-Signature-256':signature}
+        for received in (1,0):
+            status, _, raw = self.http(path,'POST',body,headers)
+            self.assertEqual((status,json.loads(raw)),(200,{'ok':True,'received':received}))
+        self.assertEqual(self.http('/whatsapp/list','POST','{}')[0],403)
+        status, _, raw = self.http('/whatsapp/list','POST','{}',{'Origin':server.ORIGIN})
+        self.assertEqual(status,200)
+        result = json.loads(raw)
+        self.assertEqual(set(result),{'items','webhookPath','verifyConfigured','secretConfigured',
+                                      'bridgeStatus','qrDataUrl','account','bridgeError'})
+        self.assertEqual(result['bridgeStatus'],'disconnected')
+        self.assertEqual(result['webhookPath'],'/mail-api/whatsapp/webhook')
+        self.assertTrue(result['verifyConfigured'] and result['secretConfigured'])
+        item, = result['items']
+        self.assertEqual((item['name'],item['phone'],item['whatsapp']),('Demo Buyer','+27825550198','27825550198'))
+        self.assertEqual(len(item['body']),5000)
+        self.assertNotIn('\x00',item['body'])
+
+    def test_unsigned_loopback_policy_and_simulate(self):
+        body = json.dumps(webhook_payload(whatsapp_message('wamid.local')))
+        path = '/whatsapp/webhook'
+        with patch.dict(os.environ, {'WHATSAPP_APP_SECRET':''}):
+            self.assertEqual(self.http(path,'POST',body)[0],403)
+            headers = {'X-Whatsapp-Verify-Token':'test-verify-token'}
+            self.assertEqual(self.http(path,'POST',body,headers)[0],200)
+            with patch.object(server, 'LOOPBACK', ('::1',)):
+                self.assertEqual(self.http(path,'POST',body,headers)[0],403)
+                self.assertEqual(self.http('/whatsapp/simulate','POST','{}',{'Origin':server.ORIGIN})[0],403)
+        self.assertEqual(self.http('/whatsapp/simulate','POST','{}')[0],403)
+        status, _, raw = self.http('/whatsapp/simulate','POST','{}',{'Origin':server.ORIGIN})
+        self.assertEqual(status,200)
+        result = json.loads(raw)
+        self.assertEqual(result['items'][0]['uid'],result['simulatedUid'])
+        self.assertEqual(result['items'][0]['source'],'demo')
+        self.assertIn('CIF Durban',result['items'][0]['body'])
+
+    def test_queue_retains_latest_fifty_in_timestamp_order(self):
+        messages = [whatsapp_message(f'wamid.{i}',str(i)) for i in reversed(range(55))]
+        payload = webhook_payload(*messages, messages[0])
+        self.assertEqual(server.receive_whatsapp(payload),55)
+        self.assertEqual([item['uid'] for item in server.whatsapp_inbox()['items']],
+                         [f'wamid.{i}' for i in reversed(range(5,55))])
+
+    def request_whatsapp(self, path, expected=200):
+        status, _, raw = self.http('/whatsapp/'+path, 'POST', '{}', {'Origin':server.ORIGIN})
+        self.assertEqual(status, expected)
+        return json.loads(raw) if status == 200 else None
+
+    def test_qr_lifecycle_merges_history_and_live_with_existing_sources(self):
+        qr = 'data:image/png;base64,cXItZml4dHVyZQ=='
+        credentials = self.auth_dir/'creds.json'
+
+        def command(action):
+            if action == 'connect':
+                self.bridge._event({'type':'status', 'status':'qr', 'qrDataUrl':qr})
+            else:
+                credentials.unlink()
+                self.bridge._event({'type':'status', 'status':'disconnected', 'command':'disconnect'})
+            return True
+
+        def emit(event):
+            with self.bridge.changed:
+                self.bridge._event(event)
+
+        with patch.object(self.bridge, '_send', side_effect=command) as send:
+            self.assertEqual(self.http('/whatsapp/qr/start','POST','{}')[0],403)
+            started = self.request_whatsapp('qr/start')
+            self.assertEqual((started['bridgeStatus'], started['qrDataUrl']), ('qr', qr))
+            credentials.touch()
+            whatsapp = {'id':'qr.history', 'fromName':'Buyer A', 'phone':'+27825550198',
+                        'body':'Please send the quotation.', 'date':'2025-12-02T06:00:00.150Z'}
+            live = {**whatsapp, 'id':'qr.live', 'phone':'', 'date':'2025-12-02T06:00:30.001Z'}
+            emitted_account = {'name':'QA', 'phone':'+27825550198'}
+            emit({'type':'status', 'status':'connected', 'account':emitted_account})
+            server.receive_whatsapp(webhook_payload(whatsapp_message('wamid.fixture')))
+            emit({'type':'messages', 'history':True, 'items':[whatsapp]})
+            emit({'type':'messages', 'items':[live, whatsapp, live]})
+            listing = self.request_whatsapp('list')
+            self.assertEqual((listing['bridgeStatus'], listing['qrDataUrl'], listing['account']),
+                             ('connected', None, emitted_account))
+            items = listing['items']
+            self.assertEqual([item['id'] for item in items], ['qr.live','qr.history','wamid.fixture'])
+            self.assertEqual([item['source'] for item in items], ['qr','qr','webhook'])
+            self.assertEqual((items[0]['phone'],items[0]['whatsapp']), ('',''))
+            self.assertEqual((items[1]['fromName'],items[1]['whatsapp']), ('Buyer A','27825550198'))
+            with patch.object(server, 'LOOPBACK', ('::1',)):
+                self.request_whatsapp('qr/start',403)
+                self.request_whatsapp('qr/disconnect',403)
+                self.assertEqual([item['source'] for item in self.request_whatsapp('list')['items']], ['webhook'])
+            stopped = self.request_whatsapp('qr/disconnect')
+            self.assertEqual((stopped['bridgeStatus'], stopped['qrDataUrl'], stopped['account']),
+                             ('disconnected', None, None))
+            self.assertFalse(credentials.exists())
+            credentials.touch()
+            self.assertEqual(self.request_whatsapp('list')['bridgeStatus'], 'disconnected')
+            self.assertEqual([entry.args for entry in send.call_args_list], [('connect',),('disconnect',)])
+        self.launch.assert_not_called()
+
+    def test_list_resumes_only_with_saved_credentials(self):
+        with patch.object(self.bridge,'_send',return_value=True) as send:
+            self.assertEqual(self.request_whatsapp('list')['bridgeStatus'],'disconnected')
+            send.assert_not_called()
+            (self.auth_dir/'creds.json').touch()
+            self.assertEqual(self.request_whatsapp('list')['bridgeStatus'],'connecting')
+            self.request_whatsapp('list')
+            send.assert_called_once_with('connect')
+
+    def test_history_cap_across_chunks_keeps_the_latest_twenty_five(self):
+        for times in (range(16), range(16,32)):
+            server.receive_bridge_messages({'type':'messages', 'history':True, 'items':[
+                {'id':str(i), 'body':'historical inquiry', 'date':f'2025-12-02T06:00:{i:02}Z'} for i in times
+            ]})
+        self.assertEqual([item['id'] for item in self.request_whatsapp('list')['items']],
+                         [str(i) for i in reversed(range(7,32))])
 
 
 if __name__ == '__main__':

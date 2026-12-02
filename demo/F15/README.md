@@ -1,20 +1,49 @@
-# F15 QQ 邮箱本机验证版
+# F15 收件与草稿箱
 
-启动 [本机 DeepSeek 工作台](../F10/README.md)，打开 [QQ 邮箱入口](http://127.0.0.1:8791/)。可以手动输入 QQ 邮箱地址和客户端授权码，也可以在 Git 忽略的 `demo/.env` 中追加以下两行，将占位值换成自己的邮箱地址和授权码。重启后端后，打开或刷新页面会自动连接。主动断开后，当前页面可手动重连。
+在[本机工作台](../F10/README.md)的「收件箱」切换 QQ 邮箱、Gmail 或 WhatsApp。QQ 与 Gmail 可同时连接，切换时分别保留会话、选中邮件和处理状态。两者通过 SSL IMAP 993 连接。QQ 需启用 IMAP 并使用客户端授权码。Gmail 支持 @gmail.com 与 @googlemail.com，需开启 Google 两步验证，生成 16 位应用专用密码，并确认本机可访问 imap.gmail.com:993。
+
+可手动连接，或在 Git 忽略的 demo/.env 中配置对应变量。以下均为占位符。
 
 ```dotenv
 QQ_MAIL_ADDRESS=your-account@qq.com
-QQ_MAIL_AUTH_CODE=your-client-auth-code
+QQ_MAIL_AUTH_CODE=your-qq-imap-auth-code
+GMAIL_ADDRESS=your-account@gmail.com
+GMAIL_APP_PASSWORD=your-google-app-password
+WHATSAPP_VERIFY_TOKEN=your-webhook-verify-token
+WHATSAPP_APP_SECRET=your-meta-app-secret
 ```
 
-连接后自动同步，点选邮件即体检。核对回复并应用修改后，在右侧点击「填入 QQ 邮箱草稿箱」，或使用左侧「写入邮箱草稿箱」。写入成功后，从右侧点击「打开 QQ 邮箱直接发送」，在 QQ 邮箱的草稿箱打开该邮件并手动发送。工作台通过 IMAP 写入草稿。
+## 邮箱收件与草稿
 
-每 30 秒更新最近 20 封邮件。纯文本和可清洗的 HTML 都可使用，超过 512 KiB 的邮件跳过。相同发件人和归一化主题的 14 天内邮件以最新一封为会话入口。已写入的邮件标为已处理，写入无响应时须先核对 QQ 草稿箱。草稿目录校验失败时仍可读信并复制回复。
+页面每 30 秒同步各邮箱最近 20 封邮件。纯文本和可清洗的 HTML 都可使用，超过 512 KiB 的邮件跳过。相同发件人和归一化主题的 14 天内邮件以最新一封为会话入口。可按全部、待处理、已处理筛选。
 
-收件箱可按全部、待处理、已处理筛选。只有从选中邮件发起体检得到的草稿可以写回这封邮件。改动或重新粘贴过正文时，重新选择邮件即可恢复绑定。写入结果不明确时立即标成「草稿待核对」，并同步服务端状态。
+点选来信后体检，核对回复并将其写入对应邮箱草稿箱。Gmail 支持带 IMAP Drafts 标记的本地化目录及 [Gmail]/Drafts。草稿绑定所选来信，正文修改后需重新选信恢复绑定。写入待确认时先打开相应邮箱核对，再由业务员手动发送。
 
-每个 QQ 账号独立管理收件缓存和草稿写入状态。不同账号可并行使用，同一账号重新授权会撤销其旧会话，并保留本次进程内已写入或写入待确认的记录。授权信息由服务端使用 Fernet 加密保存在内存中。会话最长两小时，断开、到期或 QQ 拒绝现有授权时清除缓存与加密凭证。QQ 客户端授权码可在 QQ 邮箱管理页撤销。 [Fernet 文档](https://cryptography.io/en/latest/fernet/)
+邮箱账号分别管理收件缓存和草稿写入状态。同一账号重新授权会撤销旧会话，并保留服务进程内已写入和待确认的记录。授权信息由 Fernet 加密后保存于内存，最长两小时。断开、到期或授权被拒时会清理缓存和凭证。
 
-运行 `python -m unittest -v F15.test_server` 可验证收件、草稿追加、多账号隔离、同一账号重复提交、过期和重连。在两个独立浏览器上下文中，用模拟 IMAP 验证了选信、体检、各自写草稿和断开后另一账号继续使用。持续运行状态以外的草稿去重仍需依赖正式部署方案。真实验收需要用团队测试邮箱核对草稿可见及已发送无新增。
+## WhatsApp 手机扫码与消息同步
 
-2026-12-01 验收记录。模拟 IMAP 已验。真实 QQ 待团队测试账号，核对一封带唯一主题的询盘，确认草稿只有一份、收件人和原信引用正确、人工编辑已保存，且已发送没有同主题邮件。
+在 `demo/` 执行一次 `npm ci` 安装 Node 运行依赖。前端构建后，仍用 `python -X utf8 -m F10.serve --port 8791` 启动。进入「收件箱 → WhatsApp → 扫码关联 WhatsApp」，在手机 WhatsApp 的「设置 → 已关联的设备 → 关联设备」扫描。连接期间每 2 秒查看扫码状态，已关联后每 4 秒同步列表，切到其他收件通道也继续轮询。
+
+扫码桥接使用 Baileys 的多设备协议。Python 按需启动 Node，并经 stdin/stdout JSONL 交换状态与消息。桥接没有监听端口，Python 退出后桥接进程随之退出。代理按 `WHATSAPP_PROXY`、`HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY`、Windows 系统手动代理的顺序选取有效 HTTP(S) 地址。均未配置时直连。
+
+会话密钥默认位于 `demo/F15/.whatsapp-auth/`，两份交付目录均通过 Git 忽略。若用 `KANSHAN_WA_AUTH_DIR` 指定其他位置，请使用独立私有目录。已有凭据时打开 WhatsApp 面板可自动恢复连接。「断开关联」尝试退出手机已关联设备并清理本地凭据。离线时可在手机的「已关联的设备」中确认移除。
+
+桥接接收有正文的私聊及发给自己的消息，支持文本以及图片、文件附言，初始历史最多保留最近 25 条。仅有 LID 的消息也能显示和体检。扫码、Webhook、模拟来信按消息 ID 去重并共用最新 50 条的内存列表。扫码关联只接收消息，发送仍由业务员打开 `wa.me` 核对草稿并亲自点击发送，预填入口需要明确的国际手机号。
+
+## WhatsApp Business Cloud API 和本机接口
+
+| 方法及单端口地址 | 行为 |
+| --- | --- |
+| GET /mail-api/whatsapp/webhook | 校验 hub.mode 和 hub.verify_token，成功时以纯文本返回 hub.challenge，失败返回 403 |
+| POST /mail-api/whatsapp/webhook | 验证原始请求体的 X-Hub-Signature-256，接收文本消息，按消息 ID 去重 |
+| POST /mail-api/whatsapp/list | 校验工作台同源 Origin，返回消息和配置状态。环回请求也可读取扫码状态和同步消息 |
+| POST /mail-api/whatsapp/simulate | 校验工作台同源 Origin 与环回地址，注入一条虚构德班买家消息 |
+| POST /mail-api/whatsapp/qr/start | 校验工作台同源 Origin 与环回地址，启动连接或刷新二维码 |
+| POST /mail-api/whatsapp/qr/disconnect | 校验工作台同源 Origin 与环回地址，退出关联并清理本地凭据 |
+
+独立 F15 的原生路径省略 /mail-api，Vite 会代为转发。Meta 订阅需使用可从公网访问的 HTTPS 回调，只映射 Webhook 路径，配置 WHATSAPP_VERIFY_TOKEN 和 WHATSAPP_APP_SECRET，并订阅 messages 字段。缺少 App Secret 时，Webhook POST 仅用于环回联调，须提交匹配的 X-Whatsapp-Verify-Token。页面上的「模拟买家来信」可直接演示体检及回复预填。当前收件队列在进程内按时间保留最新 50 条，去重覆盖保留窗口，重启后清空。[Meta Webhook 示例](https://github.com/fbsamples/whatsapp-api-examples)
+
+点选消息即发起体检，也可粘贴聊天记录。模型请求使用脱敏内容，反馈 JSON 仅保存规则、原因等反馈元数据。
+
+先构建 F11，再运行 python -B -m unittest F10.test_serve F15.test_server。测试覆盖模拟 IMAP、双邮箱会话隔离、草稿追加、Webhook 挑战、签名、收件、去重和同源限制。真实邮箱和公网 Meta 回调需用团队测试账号单独验收。

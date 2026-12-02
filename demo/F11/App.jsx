@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import Mailbox from '../F15/Mailbox.jsx';
+import Mailbox, {draftUrls} from '../F15/Mailbox.jsx';
 import {prepareInquiry, restorePastedLineBreaks} from '../F1/clean.js';
 import {fieldValues} from '../F2/extract.js';
 import {extractModelDetails, modelRequest, selectModelDrafts} from '../F2/model-client.js';
@@ -276,7 +276,10 @@ export default function App() {
   const editingDraft = draftBuffer !== null;
   const candidate = analysis ? editedDraft ?? modelDraft ?? draft(analysis.fields, analysis.hits, lang, version, analysis.details) : null;
   const draftText = !editingDraft && candidate && allowed(candidate, lang) ? candidate : null;
-  const mailAction = mailDraftAction?.visible && mailDraftAction.matchesSelection ? mailDraftAction : null;
+  const mailAction = mailDraftAction?.visible && mailDraftAction.matchesSelection &&
+    mailDraftAction.source===analysis?.source ? mailDraftAction : null;
+  const gmailDraft = mailAction?.provider === 'gmail';
+  const buyerName = analysis?.buyerContact?.name || analysis?.buyerPhone?.name;
   const shownQuestions = draftText ? draftQuestions(analysis.fields,analysis.hits,lang,analysis.details)
     .filter(question=>draftText.split(/\n+/).some(line=>line.trim()===question.text)) : [];
 
@@ -336,7 +339,8 @@ export default function App() {
   }
 
   function analyzeText(text, knownDomain, source) {
-    const {text:cleaned, domainSource, buyerContact} = prepareInquiry(text,source?.from);
+    const {text:cleaned, domainSource, buyerContact, buyerPhone} = prepareInquiry(text,source?.from,
+      source?.provider === 'whatsapp' ? source : undefined);
     if (cleaned.length < 20) {
       setValidation('short');
       input.current.focus();
@@ -347,7 +351,7 @@ export default function App() {
     const signals = domainSignal(domainSource);
     const businessDomain = signals.length ? undefined : buyerDomain(domainSource);
     const domainComparison = compareBuyerDomains(buyerDomain(domainSource),knownDomain);
-    setAnalysis({id:crypto.randomUUID(), source, buyerContact, domain:businessDomain, domainStatus:businessDomain ? 'checking' : null,
+    setAnalysis({id:crypto.randomUUID(), source, buyerContact, buyerPhone, domain:businessDomain, domainStatus:businessDomain ? 'checking' : null,
       modelInput:{text:cleaned,signals,domainComparison,language}, modelStatus:'modelChecking'});
     setVersion(0);
     setDraftEdits({});
@@ -620,15 +624,21 @@ export default function App() {
                   {analysis && <dl className="desk-fields">
                     {fields.map(([name,detail])=><OrderField key={name} name={name} detail={detail} locale={locale} t={t} />)}
                   </dl>}
-                  {analysis?.buyerContact && <section className="desk-buyer" aria-labelledby="buyer-contact-heading">
+                  {(analysis?.buyerContact || analysis?.buyerPhone) && <section className="desk-buyer" aria-labelledby="buyer-contact-heading">
                     <h4 id="buyer-contact-heading" className="text-sm font-semibold">{t.buyerInformation}</h4>
                     <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm">
-                      {analysis.buyerContact.name && <>
+                      {buyerName && <>
                         <dt className="text-neutral-500">{t.buyerSender}</dt>
-                        <dd className="break-words text-right">{analysis.buyerContact.name}</dd>
+                        <dd className="break-words text-right">{buyerName}</dd>
                       </>}
-                      <dt className="text-neutral-500">{t.buyerEmail}</dt>
-                      <dd className="break-all text-right">{analysis.buyerContact.email}</dd>
+                      {analysis.buyerContact?.email && <>
+                        <dt className="text-neutral-500">{t.buyerEmail}</dt>
+                        <dd className="break-all text-right">{analysis.buyerContact.email}</dd>
+                      </>}
+                      {analysis.buyerPhone && <>
+                        <dt className="text-neutral-500">{t.buyerPhone}</dt>
+                        <dd className="break-all text-right">{analysis.buyerPhone.phone}</dd>
+                      </>}
                     </dl>
                   </section>}
                 </article>
@@ -662,8 +672,12 @@ export default function App() {
                     <div className="mt-2 flex flex-wrap gap-2">
                       {mailAction && draftText && !mailAction.saved && !mailAction.unconfirmed &&
                         <button className={button+' desk-primary'} disabled={!mailAction.canWrite} onClick={mailAction.writeDraft}>
-                          {mailAction.busy ? t.savingMailDraft : t.fillMailDraft}
+                          {mailAction.busy ? t.savingMailDraft : gmailDraft ? t.fillGmailDraft : t.fillMailDraft}
                         </button>}
+                      {draftText && analysis.buyerPhone?.whatsapp &&
+                        (analysis.source?.provider !== 'whatsapp' || analysis.source.whatsapp) &&
+                        <a className={button+' desk-primary'} target="_blank" rel="noreferrer"
+                          href={'https://wa.me/'+analysis.buyerPhone.whatsapp+'?text='+encodeURIComponent(draftText)}>{t.openWhatsApp}</a>}
                       <button className={button} disabled={!draftText} onClick={()=>copy(draftText)}>{t.copyDraft}</button>
                       {editedDraft ? <button className={button} onClick={restoreDraft}>{t.restoreDraft}</button>
                         : <button className={button} disabled={version >= 3} onClick={()=>{setVersion(version+1); setMessage('regenerated');}}>{t.regenerate}</button>}
@@ -684,8 +698,9 @@ export default function App() {
                     <div className={'mt-3 grid justify-items-start gap-2 rounded-md p-3 text-sm '+
                       (mailAction.saved ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900')}>
                       <p role="status">{mailAction.saved ? t.mailDraftSaved : t.mailDraftUnconfirmed}</p>
-                      <a href="https://mail.qq.com/" target="_blank" rel="noreferrer" className={button+' desk-primary'}>
-                        {mailAction.saved ? t.openMailToSend : t.openMailToCheck}
+                      <a href={draftUrls[mailAction.provider]} target="_blank" rel="noreferrer" className={button+' desk-primary'}>
+                        {gmailDraft ? (mailAction.saved ? t.openGmailToSend : t.openGmailToCheck)
+                          : (mailAction.saved ? t.openMailToSend : t.openMailToCheck)}
                       </a>
                     </div>}
                 </article>

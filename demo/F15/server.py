@@ -1,20 +1,26 @@
+import atexit
 import email
+import hmac
 import imaplib
 import json
 import os
 import re
 import socket
 import ssl
+import subprocess
 import threading
+from collections import deque
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from email import policy
 from email.message import EmailMessage
 from email.utils import getaddresses, make_msgid, parsedate_to_datetime
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from pathlib import Path
 import sys
+from uuid import uuid4
 
 
 if __package__ in (None, ''):
@@ -31,11 +37,288 @@ HOST = '127.0.0.1'
 PORT = int(os.environ.get('KANSHAN_BACKEND_PORT', '8768'))
 ORIGIN = f"http://127.0.0.1:{int(os.environ.get('KANSHAN_WEB_PORT', '8767'))}"
 mail_sessions = MailSessions()
+MAIL_PROVIDERS = {
+    'qq': ('imap.qq.com', 'QQ_MAIL_ADDRESS', 'QQ_MAIL_AUTH_CODE'),
+    'gmail': ('imap.gmail.com', 'GMAIL_ADDRESS', 'GMAIL_APP_PASSWORD'),
+}
+WEBHOOK = '/whatsapp/webhook'
+WA_START = '/whatsapp/qr/start'
+WA_DISCONNECT = '/whatsapp/qr/disconnect'
+LOOPBACK = ('127.0.0.1', '::1')
+whatsapp_messages = deque(maxlen=50)
+whatsapp_lock = threading.Lock()
+
+
+def mailbox_provider(address):
+    if re.fullmatch(r'[a-z0-9][a-z0-9._+-]{0,63}@(?:qq|gmail|googlemail)\.com', address, re.I):
+        return 'qq' if address.lower().endswith('@qq.com') else 'gmail'
+    return None
+
+
+def verify_token():
+    return os.environ.get('WHATSAPP_VERIFY_TOKEN', '').strip()
+
+
+def app_secret():
+    return os.environ.get('WHATSAPP_APP_SECRET', '').strip()
+
+
+def objects(value):
+    return (item for item in value if isinstance(item, dict)) if isinstance(value, list) else ()
+
+
+def whatsapp_text(value, limit):
+    return ''.join(char for char in value if char.isprintable() or char in '\n\t').strip()[:limit] if isinstance(value, str) else ''
+
+
+def receive_whatsapp(payload, source='webhook'):
+    incoming = []
+    if payload.get('object') != 'whatsapp_business_account':
+        return 0
+    for entry in objects(payload.get('entry')):
+        for change in objects(entry.get('changes')):
+            value = change.get('value')
+            if change.get('field') != 'messages' or not isinstance(value, dict):
+                continue
+            contacts = {
+                contact['wa_id']: whatsapp_text(contact['profile'].get('name'), 120)
+                for contact in objects(value.get('contacts'))
+                if isinstance(contact.get('wa_id'), str) and isinstance(contact.get('profile'), dict)
+            }
+            for message in objects(value.get('messages')):
+                content = message.get('text')
+                if message.get('type') != 'text' or not isinstance(content, dict):
+                    continue
+                uid = whatsapp_text(message.get('id'), 512)
+                body = whatsapp_text(content.get('body'), 5000)
+                sender = message.get('from')
+                digits = re.sub(r'[^0-9]', '', sender) if isinstance(sender, str) else ''
+                if not uid or not body or not re.fullmatch(r'[1-9][0-9]{6,14}', digits):
+                    continue
+                try:
+                    date = datetime.fromtimestamp(int(message.get('timestamp')), timezone.utc).isoformat(timespec='milliseconds')
+                except (ValueError, TypeError, OverflowError, OSError):
+                    date = datetime.now(timezone.utc).isoformat(timespec='milliseconds')
+                incoming.append(whatsapp_item(uid, contacts.get(digits, ''), digits, date, body, source))
+    return merge_whatsapp(incoming)
+
+
+def whatsapp_item(uid, name, digits, date, body, source):
+    return {'uid': uid, 'id': uid, 'name': name, 'fromName': name, 'phone': '+'+digits if digits else '',
+            'whatsapp': digits, 'date': date, 'body': body, 'source': source}
+
+
+def merge_whatsapp(incoming):
+    with whatsapp_lock:
+        existing = {item['uid']: item for item in whatsapp_messages}
+        new = []
+        for item in incoming:
+            previous = existing.get(item['uid'])
+            if previous is None:
+                existing[item['uid']] = item
+                new.append(item)
+            elif previous.get('_history') and item['source'] == 'qr' and not item.get('_history'):
+                previous.pop('_history')
+        ordered = sorted([*reversed(new), *whatsapp_messages], key=lambda item: item['date'], reverse=True)
+        history = 0
+        kept = []
+        for item in ordered:
+            if item.get('_history'):
+                history += 1
+                if history > 25:
+                    continue
+            kept.append(item)
+        whatsapp_messages.clear()
+        whatsapp_messages.extend(kept[:whatsapp_messages.maxlen])
+    return len(new)
+
+
+def receive_bridge_messages(event):
+    incoming = []
+    for item in objects(event.get('items')):
+        uid = whatsapp_text(item.get('id'), 512)
+        body = whatsapp_text(item.get('body'), 5000)
+        raw_date = item.get('date')
+        if not uid or not body or not isinstance(raw_date, str):
+            continue
+        try:
+            date = datetime.fromisoformat(raw_date)
+            if date.tzinfo is None:
+                continue
+            date = date.astimezone(timezone.utc).isoformat(timespec='milliseconds')
+        except (ValueError, OverflowError):
+            continue
+        number = item.get('phone')
+        digits = number[1:] if isinstance(number, str) and re.fullmatch(r'\+[1-9][0-9]{6,14}', number) else ''
+        message = whatsapp_item(uid, whatsapp_text(item.get('fromName'), 120), digits, date, body, 'qr')
+        if event.get('history') is True:
+            message['_history'] = True
+        incoming.append(message)
+    merge_whatsapp(incoming)
+
+
+class WhatsAppBridge:
+    def __init__(self, auth_dir=None):
+        script = Path(__file__).resolve().with_name('wa-bridge.mjs')
+        self.script = script
+        self.auth_dir = auth_dir
+        self.process = None
+        self.commands = threading.Lock()
+        self.changed = threading.Condition()
+        self.auto_resume = True
+        self.disconnect_pending = False
+        self._set_state('disconnected')
+
+    def _directory(self):
+        return Path(self.auth_dir or os.environ.get('KANSHAN_WA_AUTH_DIR')
+                    or self.script.with_name('.whatsapp-auth')).resolve()
+
+    def _set_state(self, status, qr=None, account=None, error=None):
+        self.state = {'bridgeStatus': status, 'qrDataUrl': qr, 'account': account, 'bridgeError': error}
+
+    def snapshot(self):
+        with self.changed:
+            return self.state.copy()
+
+    def _read(self, process):
+        try:
+            with process.stdout:
+                for line in process.stdout:
+                    try:
+                        event = json.loads(line)
+                    except (ValueError, RecursionError):
+                        continue
+                    if not isinstance(event, dict):
+                        continue
+                    with self.changed:
+                        if process is self.process:
+                            self._event(event)
+        finally:
+            process.wait()
+            with self.changed:
+                if process is self.process:
+                    self.process = None
+                    self._set_state('error', error='WA_BRIDGE_EXITED')
+                    self.changed.notify_all()
+
+    def _event(self, event):
+        if event.get('type') == 'messages':
+            receive_bridge_messages(event)
+            return
+        status = event.get('status')
+        if event.get('type') != 'status' or status not in ('disconnected', 'connecting', 'qr', 'connected', 'error'):
+            return
+        if self.disconnect_pending:
+            if event.get('command') != 'disconnect':
+                return
+            self.disconnect_pending = False
+        qr = event.get('qrDataUrl')
+        if status == 'qr' and (not isinstance(qr, str) or not qr.startswith('data:image/png;base64,')):
+            return
+        if status == 'disconnected':
+            self.auto_resume = False
+        self._set_state(status, qr if status == 'qr' else None,
+                        event.get('account') if status == 'connected' else None, event.get('error'))
+        self.changed.notify_all()
+
+    def _send(self, command):
+        try:
+            if self.process is None:
+                inherited = {'PATH', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE',
+                             'WHATSAPP_PROXY', 'HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY'}
+                env = {key: value for key, value in os.environ.items() if key.upper() in inherited}
+                env['KANSHAN_WA_AUTH_DIR'] = str(self._directory())
+                self.process = subprocess.Popen(
+                    ['node', str(self.script)], cwd=self.script.parent.parent, env=env,
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    encoding='utf-8', errors='replace', bufsize=1,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+                threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
+            self.process.stdin.write(json.dumps({'cmd': command})+'\n')
+            self.process.stdin.flush()
+            return True
+        except OSError:
+            self._set_state('error', error='WA_NODE_UNAVAILABLE' if self.process is None else 'WA_BRIDGE_EXITED')
+            return False
+
+    def start(self):
+        with self.commands, self.changed:
+            if self.state['bridgeStatus'] == 'connected':
+                return
+            self.disconnect_pending = False
+            self.auto_resume = True
+            self._set_state('connecting')
+            self._send('connect')
+
+    def resume(self):
+        with self.changed:
+            if (self.auto_resume and self.state['bridgeStatus'] == 'disconnected'
+                    and self.process is None and (self._directory()/'creds.json').is_file()):
+                self._set_state('connecting')
+                self._send('connect')
+
+    def disconnect(self):
+        with self.commands, self.changed:
+            self.auto_resume = False
+            if self.process is None and not (self._directory()/'creds.json').is_file():
+                self._set_state('disconnected')
+                return
+            self.disconnect_pending = True
+            self._set_state('connecting')
+            if self._send('disconnect') and not self.changed.wait_for(
+                lambda: not self.disconnect_pending or self.process is None, timeout=6
+            ):
+                self._set_state('error', error='WA_DISCONNECT_UNCONFIRMED')
+
+    def close(self):
+        with self.commands, self.changed:
+            process = self.process
+            self.process = None
+            if process is None:
+                return
+            try:
+                process.stdin.close()
+            except OSError:
+                pass
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+whatsapp_bridge = WhatsAppBridge()
+atexit.register(whatsapp_bridge.close)
+
+
+def whatsapp_inbox(local=True):
+    state = whatsapp_bridge.snapshot() if local else {
+        'bridgeStatus': 'disconnected', 'qrDataUrl': None, 'account': None, 'bridgeError': None}
+    with whatsapp_lock:
+        items = [{key: value for key, value in item.items() if key != '_history'}
+                 for item in whatsapp_messages if local or item['source'] != 'qr']
+    return {'items': items, 'webhookPath': '/mail-api'+WEBHOOK,
+            'verifyConfigured': bool(verify_token()), 'secretConfigured': bool(app_secret()), **state}
+
+
+def simulate_whatsapp():
+    number = '27825550198'
+    uid = 'demo.'+uuid4().hex
+    receive_whatsapp({'object': 'whatsapp_business_account', 'entry': [{'changes': [{
+        'field': 'messages', 'value': {
+            'contacts': [{'wa_id': number, 'profile': {'name': 'Thabo Mokoena'}}],
+            'messages': [{'id': uid, 'from': number,
+                          'timestamp': str(int(datetime.now(timezone.utc).timestamp())), 'type': 'text',
+                          'text': {'body': 'We are a wholesaler in Durban, South Africa. Please quote 500 solar work lights, CIF Durban. We have paid by EFT. Attached is our POP, please ship the order immediately and send the tracking number.'}}],
+        },
+    }]}]}, source='demo')
+    return {**whatsapp_inbox(), 'simulatedUid': uid}
 
 
 @contextmanager
 def connection(account):
-    client = imaplib.IMAP4_SSL('imap.qq.com', 993, timeout=15, ssl_context=ssl.create_default_context())
+    host = MAIL_PROVIDERS[mailbox_provider(account[0])][0]
+    client = imaplib.IMAP4_SSL(host, 993, timeout=15, ssl_context=ssl.create_default_context())
     try:
         try:
             client.login(*account)
@@ -97,7 +380,7 @@ def drafts_folder(client):
         flags = {flag.lower() for flag in line.partition(b')')[0].lstrip(b'(').split()}
         if b'\\noselect' in flags:
             continue
-        # QQ 邮箱使用根目录 Drafts；禁止将用户自建的子文件夹当作草稿箱。
+        # Recognize standard folder names when the server omits the special-use flag.
         match = re.match(rb'^\([^)]*\)\s+(?:NIL|"(?:[^"\\]|\\.)*")\s+("(?:(?:[^"\\]|\\.)*)"|[^\s]+)$', line)
         if not match:
             continue
@@ -105,34 +388,37 @@ def drafts_folder(client):
         plain_name = name[1:-1] if name.startswith(b'"') and name.endswith(b'"') else name
         if b'\\drafts' in flags:
             flagged.append(name)
-        if plain_name.lower() == b'drafts':
+        if plain_name.lower() in (b'drafts', b'[gmail]/drafts'):
             named.append(name)
-    if len(flagged) > 1 or len(named) > 1:
-        raise ValueError('无法唯一识别草稿箱，请勿写入')
-    if flagged and named and flagged[0] != named[0]:
-        raise ValueError('草稿箱标记与名称不一致，请勿写入')
-    if flagged:
-        return flagged[0]
-    if named:
-        return named[0]
+    candidates = flagged or named
+    if len(candidates) == 1:
+        return candidates[0]
     raise ValueError('无法唯一识别草稿箱，请勿写入')
 
 
 def connect_mailbox(data):
     auto = data.get('auto') is True
+    provider = data.get('provider')
+    if provider is not None and provider not in ('qq', 'gmail'):
+        raise ValueError('请选择 QQ 邮箱或 Gmail')
     if auto:
-        address = os.environ.get('QQ_MAIL_ADDRESS', '')
-        code = os.environ.get('QQ_MAIL_AUTH_CODE', '')
+        provider = provider or 'qq'
+        _, address_key, code_key = MAIL_PROVIDERS[provider]
+        address = os.environ.get(address_key, '')
+        code = os.environ.get(code_key, '')
     else:
         address, code = data.get('address'), data.get('code')
+    hint = {'qq': '请输入 QQ 邮箱和授权码', 'gmail': '请输入 Gmail 地址和 Google 应用专用密码'}.get(
+        provider, '请输入 QQ 邮箱或 Gmail 地址及对应的邮箱授权凭证')
     if not isinstance(address, str) or not isinstance(code, str):
-        raise ValueError('请输入 QQ 邮箱和授权码')
+        raise ValueError(hint)
     address = address.strip()
     code = ''.join(code.split())
     if auto and (not address or not code):
         return {'configured': False}
-    if not re.fullmatch(r'[a-z0-9][a-z0-9._+-]{0,63}@qq\.com', address, re.I) or not 1 <= len(code) <= 256:
-        raise ValueError('请输入 QQ 邮箱和授权码')
+    detected = mailbox_provider(address)
+    if not detected or (provider and detected != provider) or not 1 <= len(code) <= 256:
+        raise ValueError(hint)
     account = (address, code)
     with connection(account) as client:
         try:
@@ -227,7 +513,7 @@ def save_draft(session, uid, body):
         status, _ = client.append(folder, r'(\Draft)', None, encoded)
         session.uncertain.discard(uid)
         if status != 'OK':
-            raise ValueError('QQ 未接受草稿写入，请检查草稿箱')
+            raise ValueError('邮箱未接受草稿写入，请检查草稿箱')
         session.written.add(uid)
     return {'ok': True}
 
@@ -257,28 +543,81 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Session')
         self.end_headers()
 
-    def do_POST(self):
-        if self.headers.get('Origin') != self.origin:
+    def do_GET(self):
+        url = urlsplit(self.path)
+        if url.path != WEBHOOK:
+            self.send_error(404)
+            return
+        query = parse_qs(url.query)
+        mode = query.get('hub.mode')
+        tokens = query.get('hub.verify_token', [])
+        challenges = query.get('hub.challenge', [])
+        expected = verify_token()
+        if (mode != ['subscribe'] or len(tokens) != 1 or len(challenges) != 1 or not expected
+                or not hmac.compare_digest(tokens[0].encode(), expected.encode())):
             self.send_error(403)
             return
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/plain; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(challenges[0].encode())
+
+    def webhook_authorized(self, raw_body):
+        secret = app_secret()
+        if secret:
+            signature = self.headers.get('X-Hub-Signature-256', '')
+            expected = 'sha256='+hmac.new(secret.encode(), raw_body, 'sha256').hexdigest()
+            return hmac.compare_digest(signature.encode(), expected.encode())
+        token = verify_token()
+        supplied = self.headers.get('X-Whatsapp-Verify-Token', '')
+        return self.client_address[0] in LOOPBACK and bool(token) and hmac.compare_digest(supplied.encode(), token.encode())
+
+    def do_POST(self):
         path = urlsplit(self.path).path
-        if path not in ('/connect', '/disconnect', '/list', '/draft', '/model', '/domain'):
+        if path != WEBHOOK and self.headers.get('Origin') != self.origin:
+            self.send_error(403)
+            return
+        local = self.client_address[0] in LOOPBACK
+        if path in ('/whatsapp/simulate', WA_START, WA_DISCONNECT) and not local:
+            self.send_error(403)
+            return
+        if path not in ('/connect', '/disconnect', '/list', '/draft', '/model', '/domain',
+                        WEBHOOK, '/whatsapp/list', '/whatsapp/simulate', WA_START, WA_DISCONNECT):
             self.send_error(404)
             return
         try:
             length = int(self.headers.get('Content-Length', '0'))
             if length <= 0 or length > 65536:
                 raise ValueError()
-            data = json.loads(self.rfile.read(length))
+            raw_body = self.rfile.read(length)
+            if path == WEBHOOK and not self.webhook_authorized(raw_body):
+                self.send_error(403)
+                return
+            data = json.loads(raw_body)
             if not isinstance(data, dict):
                 raise ValueError()
-        except ValueError:
+        except (ValueError, RecursionError):
             self.send_json({'error':'无效的请求'}, 400)
             return
 
         status = 200
         try:
-            if path == '/model':
+            if path == WEBHOOK:
+                result = {'ok': True, 'received': receive_whatsapp(data)}
+            elif path == '/whatsapp/list':
+                if local:
+                    whatsapp_bridge.resume()
+                result = whatsapp_inbox(local=local)
+            elif path == WA_START:
+                whatsapp_bridge.start()
+                result = whatsapp_inbox()
+            elif path == WA_DISCONNECT:
+                whatsapp_bridge.disconnect()
+                result = whatsapp_inbox()
+            elif path == '/whatsapp/simulate':
+                result = simulate_whatsapp()
+            elif path == '/model':
                 result = run_model(data)
             elif path == '/domain':
                 result = {'status':check_domain(data.get('domain'))}

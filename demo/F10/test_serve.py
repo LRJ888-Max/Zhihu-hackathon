@@ -1,5 +1,6 @@
 """HTTP checks for the one-process local workbench entry point."""
 
+import hmac
 import http.client
 import json
 import os
@@ -9,6 +10,10 @@ from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from urllib.parse import urlencode
+
+from F15 import server as mail
+from F15.test_server import webhook_payload, whatsapp_message
 
 from F10 import serve
 from F10.serve import APP_NAME, DIST, WorkbenchHandler, LocalServer, manifest_for, running_workbench
@@ -82,6 +87,8 @@ class ModelRequest(unittest.TestCase):
 
 class LocalWorkbench(unittest.TestCase):
     def setUp(self):
+        auth_dir = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.object(mail, 'whatsapp_bridge', mail.WhatsAppBridge(auth_dir)))
         self.assertTrue((DIST/'rule-manifest.json').exists(), 'Build F11 before running this test')
         self.server = LocalServer(('127.0.0.1',0),partial(WorkbenchHandler,directory=str(DIST)))
         self.server.manifest = manifest_for(DIST)
@@ -91,11 +98,13 @@ class LocalWorkbench(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.origin = f'http://127.0.0.1:{self.server.server_port}'
 
-    def http(self, path, method='GET', body=None, origin=None):
+    def http(self, path, method='GET', body=None, origin=None, headers=None):
         client = http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=2)
         try:
-            headers = {'Origin':origin} if origin else {}
-            client.request(method,path,body,headers)
+            request_headers = dict(headers or {})
+            if origin:
+                request_headers['Origin'] = origin
+            client.request(method,path,body,request_headers)
             response = client.getresponse()
             return response.status,response.read()
         finally:
@@ -124,3 +133,19 @@ class LocalWorkbench(unittest.TestCase):
             self.assertEqual(self.http('/mail-api/model','POST',request,'http://127.0.0.1:9876')[0],403)
         self.assertEqual(self.http('/mail-api/list','POST','{}',self.origin)[0],401)
         self.assertEqual(self.http('/model','POST',request,self.origin)[0],404)
+
+    def test_webhook_through_single_port(self):
+        path = '/mail-api/whatsapp/webhook'
+        query = {'hub.mode':'subscribe','hub.verify_token':'demo-token','hub.challenge':'001 + &'}
+        with (patch.dict(os.environ, {'WHATSAPP_VERIFY_TOKEN':'demo-token','WHATSAPP_APP_SECRET':'demo-secret'}),
+              patch.object(mail, 'whatsapp_messages', mail.deque(maxlen=50))):
+            self.assertEqual(self.http(path+'?'+urlencode(query)),(200,b'001 + &'))
+            self.assertEqual(self.http(path+'?'+urlencode({**query,'hub.verify_token':'incorrect'}))[0],403)
+            body = json.dumps(webhook_payload(whatsapp_message('wamid.single-port'))).encode()
+            signature = 'sha256='+hmac.new(b'demo-secret',body,'sha256').hexdigest()
+            self.assertEqual(self.http(path,'POST',body)[0],403)
+            status, raw = self.http(path,'POST',body,headers={'X-Hub-Signature-256':signature})
+            self.assertEqual((status,json.loads(raw)),(200,{'ok':True,'received':1}))
+            status, raw = self.http('/mail-api/whatsapp/list','POST','{}',self.origin)
+            self.assertEqual(status,200)
+            self.assertEqual(json.loads(raw)['items'][0]['uid'],'wamid.single-port')

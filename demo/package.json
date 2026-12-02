@@ -1,1 +1,1 @@
-{"type":"module","scripts":{"test":"node F1/gate.js && node F12/scenarios.js && node F2/gate.js && node F12/multilingual-gate.js","test:model":"node F12/model-gate.js"}}
+{"type":"module","scripts":{"test":"node F1/gate.js && node F12/scenarios.js && node F2/gate.js && node F12/multilingual-gate.js","test:model":"node F12/model-gate.js"},"dependencies":{"@whiskeysockets/baileys":"7.0.0","https-proxy-agent":"9.1.0","pino":"10.4.0","qrcode":"1.5.4","undici":"6.29.1"}}

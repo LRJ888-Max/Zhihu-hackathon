@@ -18,7 +18,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(ROOT))
 
 from F2.model import load_dotenv, model_provider, model_status, opener
-from F15.server import Handler, LocalServer, mail_sessions
+from F15.server import WEBHOOK, Handler, LocalServer, mail_sessions
 
 
 APP_NAME = 'kanshan-workbench'
@@ -49,18 +49,22 @@ class WorkbenchHandler(Handler, SimpleHTTPRequestHandler):
         return None
 
     def do_GET(self):
-        if urlsplit(self.path).path == '/health':
+        path = urlsplit(self.path).path
+        if path == '/mail-api'+WEBHOOK:
+            self.route_api(super().do_GET)
+            return
+        if path == '/health':
             self.send_json({'app':APP_NAME, 'status':'ready', **self.server.manifest,
                             'modelProvider':model_provider(), 'modelStatus':model_status()})
             return
-        super().do_GET()
+        SimpleHTTPRequestHandler.do_GET(self)
 
     def route_api(self, action):
         path = urlsplit(self.path).path
         if not path.startswith('/mail-api/'):
             self.send_error(404)
             return
-        self.path = path.removeprefix('/mail-api')
+        self.path = self.path.removeprefix('/mail-api')
         action()
 
     def do_POST(self):
