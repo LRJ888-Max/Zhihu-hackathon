@@ -36,6 +36,7 @@ export const draftUrls = {qq:'https://mail.qq.com/', gmail:'https://mail.google.
 export default function Mailbox({onChoose, onActionStateChange, draftSource, draft, editingDraft, locale}) {
   const [channel,setChannel] = useState('qq');
   const [whatsAppOpened,setWhatsAppOpened] = useState(false);
+  const [waConnected,setWaConnected] = useState(false);
   const [accounts,setAccounts] = useState({qq:emptyAccount,gmail:emptyAccount});
   const updateAccount = useCallback((provider, change)=>{
     setAccounts(previous=>({...previous,[provider]:{...previous[provider],
@@ -48,7 +49,7 @@ export default function Mailbox({onChoose, onActionStateChange, draftSource, dra
         onClick={()=>{
           setChannel(id);
           if (id==='whatsapp') setWhatsAppOpened(true);
-        }}>{en ? label : zh}{accounts[id]?.token && <span className="desk-mail-online"
+        }}>{en ? label : zh}{(id === 'whatsapp' ? waConnected : Boolean(accounts[id]?.token)) && <span className="desk-mail-online"
           role="img" aria-label={en ? 'Connected' : '已连接'}/>}</button>)}
     </div>
     {channels.slice(0,2).map(([provider,zh,label])=><div key={provider} hidden={channel!==provider}>
@@ -56,7 +57,7 @@ export default function Mailbox({onChoose, onActionStateChange, draftSource, dra
         {...{onChoose,onActionStateChange,draftSource,draft,editingDraft,locale}}/>
     </div>)}
     {whatsAppOpened && <div hidden={channel!=='whatsapp'}>
-      <WhatsAppInbox onChoose={onChoose} locale={locale}/>
+      <WhatsAppInbox onChoose={onChoose} locale={locale} onConnectedChange={setWaConnected}/>
     </div>}
   </section>;
 }
@@ -260,7 +261,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
   </>;
 }
 
-function WhatsAppInbox({onChoose, locale}) {
+function WhatsAppInbox({onChoose, locale, onConnectedChange}) {
   const [inbox,setInbox] = useState(null);
   const [status,setStatus] = useState(false);
   const [busy,setBusy] = useState(false);
@@ -272,6 +273,10 @@ function WhatsAppInbox({onChoose, locale}) {
   const connected = bridgeStatus === 'connected';
   const account = inbox?.account;
   const interval = waiting ? 2000 : connected ? 4000 : 20000;
+
+  useEffect(()=>{
+    onConnectedChange?.(connected);
+  },[connected,onConnectedChange]);
 
   const load = useCallback(async (action)=>{
     if (pending.current) {
