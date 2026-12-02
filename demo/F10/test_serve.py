@@ -22,6 +22,20 @@ from F2.model import FIELDS, request_payload
 
 
 class DotenvConfiguration(unittest.TestCase):
+    def test_environment_supplies_public_bind_address(self):
+        with (patch.dict(os.environ, {'KANSHAN_HOST':'0.0.0.0','KANSHAN_PORT':'8791',
+                                     'DEEPSEEK_API_KEY':'sk-test-placeholder'}, clear=True),
+              patch('sys.argv', ['serve']),
+              patch.object(serve, 'load_dotenv'),
+              patch.object(serve, 'running_workbench', return_value=False),
+              patch.object(serve, 'manifest_for'),
+              patch.object(serve, 'LocalServer') as bind,
+              patch.object(serve, 'threading'),
+              patch('builtins.print')):
+            serve.main()
+            self.assertEqual(bind.call_args.args[0], ('0.0.0.0',8791))
+            self.assertEqual(model.model_provider(), 'deepseek')
+
     def test_parses_dotenv_and_preserves_nonempty_environment(self):
         with TemporaryDirectory() as directory, patch.dict(os.environ, {
             'DEEPSEEK_API_KEY': 'sk-test-environment',
@@ -87,6 +101,8 @@ class ModelRequest(unittest.TestCase):
 
 class LocalWorkbench(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, {'KANSHAN_TRUST_PROXY':'','KANSHAN_ALLOWED_ORIGINS':''}))
+        self.enterContext(patch.object(mail, 'mail_sessions', mail.MailSessions()))
         auth_dir = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.object(mail, 'whatsapp_bridge', mail.WhatsAppBridge(auth_dir)))
         self.assertTrue((DIST/'rule-manifest.json').exists(), 'Build F11 before running this test')
@@ -133,6 +149,34 @@ class LocalWorkbench(unittest.TestCase):
             self.assertEqual(self.http('/mail-api/model','POST',request,'http://127.0.0.1:9876')[0],403)
         self.assertEqual(self.http('/mail-api/list','POST','{}',self.origin)[0],401)
         self.assertEqual(self.http('/model','POST',request,self.origin)[0],404)
+
+    def test_public_origin_and_trusted_proxy(self):
+        route = '/mail-api/model'
+        public_origin = 'https://kanshan.example.com'
+        attacker = 'https://attacker.example'
+        public = {'Host':'kanshan.example.com'}
+        with patch('F15.server.run_model',return_value={'status':'ok'}):
+            self.assertEqual(self.http(route,'POST','{}',public_origin,public)[0],200)
+            spoofed = {**public,'X-Forwarded-Host':'attacker.example'}
+            self.assertEqual(self.http(route,'POST','{}',attacker,spoofed)[0],403)
+            self.assertEqual(self.http(route,'POST','{}',public_origin+'/path',public)[0],403)
+            with patch.dict(os.environ, {'KANSHAN_TRUST_PROXY':'1'}):
+                proxy = {'Host':'localhost:8791','X-Forwarded-Host':'kanshan.example.com, proxy.example'}
+                self.assertEqual(self.http(route,'POST','{}',public_origin,proxy)[0],200)
+                self.assertEqual(self.http(route,'POST','{}',attacker,proxy)[0],403)
+            with patch.dict(os.environ, {'KANSHAN_ALLOWED_ORIGINS':public_origin+', https://another.example'}):
+                self.assertEqual(self.http(route,'POST','{}',public_origin)[0],200)
+                self.assertEqual(self.http(route,'POST','{}',self.origin)[0],403)
+
+    def test_public_preflight_allows_whatsapp_token(self):
+        origin = 'https://kanshan.example.com'
+        client = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=2)
+        self.addCleanup(client.close)
+        client.request('OPTIONS','/mail-api/whatsapp/list',headers={'Origin':origin,'Host':'kanshan.example.com'})
+        response = client.getresponse()
+        self.assertEqual(response.status,204)
+        self.assertEqual(response.getheader('Access-Control-Allow-Origin'),origin)
+        self.assertIn('X-WA-Session',response.getheader('Access-Control-Allow-Headers'))
 
     def test_webhook_through_single_port(self):
         path = '/mail-api/whatsapp/webhook'

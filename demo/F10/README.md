@@ -1,4 +1,39 @@
-# F10 本机验收
+# F10 单端口工作台
+
+## 服务器公网部署指南
+
+按 [项目首页](../README.md) 安装依赖，从服务器的 `demo/` 目录启动：
+
+```bash
+python -X utf8 -m F10.serve --host 0.0.0.0 --port 8791 --build
+```
+
+服务器 `demo/.env` 只放 `DEEPSEEK_API_KEY`。访客在网页上登录自己的邮箱。个人邮箱地址、授权码和密码请留在本机开发配置。也可从进程环境设置 `KANSHAN_HOST`、`KANSHAN_PORT`。本机默认监听 `127.0.0.1:8766`。
+
+开放访客使用前，通过 Nginx 配置 HTTPS。反向代理与 Python 同机时，将 Python 的 `--host` 设为 `127.0.0.1`，外部访问只走 443。以下配置中的域名和证书路径需换成服务器自己的值。
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name kanshan.example.com;
+    ssl_certificate     /path/to/fullchain.pem;
+    ssl_certificate_key /path/to/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8791;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Forwarded "";
+    }
+}
+```
+
+上例保留浏览器访问的 `Host`，同源校验可直接使用该值。若可信反代必须改写 `Host`，由它覆盖 `X-Forwarded-Host`，并对 Python 设置 `KANSHAN_TRUST_PROXY=1`，仅从环回代理信任该头。可用 `KANSHAN_ALLOWED_ORIGINS=https://kanshan.example.com` 将浏览器来源限制在显式名单，多个来源用逗号分隔。
+
+邮箱会话和 WhatsApp 凭据分别在 `F15/.mail-vault/`、`F15/.whatsapp-auth/`。保持目录由服务账号私有，保留目录才能在进程重启后恢复会话。每份目录由一个工作台进程使用。公网扫码服务一次支持一个设备，详见 [F15 收件与草稿箱](../F15/README.md)。
 
 ## DeepSeek 云端模型
 
@@ -12,7 +47,7 @@ DeepSeek Flash 提取询盘字段并选择草稿措辞。发送给模型的是�
 
 已有构建时可省略 `--build`。若端口已有工作台运行，重复启动会提示现有地址。要换用另一个检出目录的构建，请先在旧进程的终端按 Ctrl+C，再从新目录启动。
 
-本机工作台从 Git 忽略的本地配置分别读取 QQ 与 Gmail 的账号凭证，支持双邮箱并行连接。WhatsApp 回调通过同一端口的 GET/POST /mail-api/whatsapp/webhook 提供，GET 保留 Meta 验证 query，POST 对原始请求体验签。所有占位符、独立服务路径和回调说明见 [F15 收件与草稿箱](../F15/README.md)。
+本机环回直连可以从 Git 忽略的本地配置读取邮箱凭证，支持三路邮箱并行连接。WhatsApp 回调通过同一端口的 GET/POST /mail-api/whatsapp/webhook 提供，GET 保留 Meta 验证 query，POST 对原始请求体验签。所有占位符、独立服务路径和回调说明见 [F15 收件与草稿箱](../F15/README.md)。
 
 现有本机配置中可按需补充以下项目，示例值均为占位符。
 

@@ -6,7 +6,7 @@
 
 每次连接均要求域名解析结果全为公网单播 IP，固定连接已校验的地址，并由 TLS 校验服务器证书和原始域名。端口固定为 993。网易邮箱登录后发送 IMAP ID，并支持识别 Modified UTF-7 的「草稿」及「草稿箱」目录。
 
-可手动连接，或在 Git 忽略的 demo/.env 中配置对应变量。以下均为占位符。
+可在页面手动连接。仅在浏览器经环回地址直连、且请求没有反代头时，服务端才使用开发机 `demo/.env` 的默认邮箱。公网访客自行登录。以下均为本机联调占位符。
 
 ```dotenv
 QQ_MAIL_ADDRESS=your-account@qq.com
@@ -26,7 +26,9 @@ WHATSAPP_APP_SECRET=your-meta-app-secret
 
 点选来信后体检，核对回复并将其写入对应邮箱草稿箱。已知网页邮箱会显示跳转入口，自建邮箱请在客户端核对收件人、主题和正文后发送。草稿绑定所选来信，正文修改后需重新选信恢复绑定。写入待确认时先查看草稿箱，再决定是否重试。
 
-邮箱账号分别管理收件缓存和草稿写入状态。同一账号重新授权会撤销旧会话，并保留服务进程内已写入和待确认的记录。授权信息由 Fernet 加密后保存于内存，最长两小时。断开、到期或授权被拒时会清理缓存和凭证。
+每个浏览器按 QQ、Gmail、其他/企业三个通道分别记住登录。浏览器存放随机会话令牌和显示用元数据。授权凭证由 Fernet 加密，存于 `F15/.mail-vault/`，使用会话时顺延 14 天。关闭浏览器或重启同一实例后可恢复登录，会话库保留草稿写入和待确认状态，邮件正文缓存仅留在内存。
+
+点「退出 / 换号」会销毁该会话并清空表单。到期或 IMAP 授权被拒也会撤销会话。同一邮箱重新授权会撤销该邮箱的旧令牌。由同一服务进程重新授权时保留该邮箱的草稿去重记录。
 
 ## WhatsApp 手机扫码与消息同步
 
@@ -34,7 +36,9 @@ WHATSAPP_APP_SECRET=your-meta-app-secret
 
 扫码桥接使用 Baileys 的多设备协议。Python 按需启动 Node，并经 stdin/stdout JSONL 交换状态与消息。桥接没有监听端口，Python 退出后桥接进程随之退出。代理按 `WHATSAPP_PROXY`、`HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY`、Windows 系统手动代理的顺序选取有效 HTTP(S) 地址。均未配置时直连。
 
-会话密钥默认位于 `demo/F15/.whatsapp-auth/`，两份交付目录均通过 Git 忽略。若用 `KANSHAN_WA_AUTH_DIR` 指定其他位置，请使用独立私有目录。已有凭据时打开 WhatsApp 面板可自动恢复连接。「断开关联」尝试退出手机已关联设备并清理本地凭据。离线时可在手机的「已关联的设备」中确认移除。
+设备凭据和浏览器归属哈希默认位于 `demo/F15/.whatsapp-auth/`，两份交付目录均通过 Git 忽略。扫码浏览器保存随机令牌，再打开 WhatsApp 面板时可恢复设备。其他浏览器只会看到占用提示和共享演示消息。扫码等待超过 90 秒后，其他浏览器可重新发起关联。
+
+「断开关联」只允许原扫码浏览器或环回直连管理员执行。成功后清除设备凭据、归属记录和内存中的扫码消息，下一位访客可以重新扫码。手机离线时可在 WhatsApp 的「已关联的设备」确认移除。若升级前已经扫码，需环回直连管理员先断开旧关联，再用页面二维码绑定浏览器。用 `KANSHAN_WA_AUTH_DIR` 指定目录时，请使用服务账号的独立私有目录。
 
 桥接接收有正文的私聊及发给自己的消息，支持文本以及图片、文件附言，初始历史最多保留最近 25 条。仅有 LID 的消息也能显示和体检。扫码、Webhook、模拟来信按消息 ID 去重并共用最新 50 条的内存列表。扫码关联只接收消息，发送仍由业务员打开 `wa.me` 核对草稿并亲自点击发送，预填入口需要明确的国际手机号。
 
@@ -44,10 +48,13 @@ WHATSAPP_APP_SECRET=your-meta-app-secret
 | --- | --- |
 | GET /mail-api/whatsapp/webhook | 校验 hub.mode 和 hub.verify_token，成功时以纯文本返回 hub.challenge，失败返回 403 |
 | POST /mail-api/whatsapp/webhook | 验证原始请求体的 X-Hub-Signature-256，接收文本消息，按消息 ID 去重 |
-| POST /mail-api/whatsapp/list | 校验工作台同源 Origin，返回消息和配置状态。环回请求也可读取扫码状态和同步消息 |
-| POST /mail-api/whatsapp/simulate | 校验工作台同源 Origin 与环回地址，注入一条虚构德班买家消息 |
-| POST /mail-api/whatsapp/qr/start | 校验工作台同源 Origin 与环回地址，启动连接或刷新二维码 |
-| POST /mail-api/whatsapp/qr/disconnect | 校验工作台同源 Origin 与环回地址，退出关联并清理本地凭据 |
+| POST /mail-api/session | 校验同源 Origin 与 X-Session，返回当前账号元数据。失效时返回 401 |
+| POST /mail-api/whatsapp/list | 校验同源 Origin。持匹配 X-WA-Session 的浏览器可恢复扫码设备并读取二维码、设备账号及扫码私聊 |
+| POST /mail-api/whatsapp/simulate | 校验同源 Origin，注入一条虚构德班买家消息 |
+| POST /mail-api/whatsapp/qr/start | 校验同源 Origin，返回二维码状态和 waSessionToken。设备被其他浏览器占用时返回 409 |
+| POST /mail-api/whatsapp/qr/disconnect | 校验同源 Origin 与浏览器归属，环回直连管理员可断开旧绑定 |
+
+已配置的 Meta Webhook 消息进入该实例的共享收件队列。对外演示使用模拟消息，个人 WhatsApp 私聊走扫码关联。
 
 独立 F15 的原生路径省略 /mail-api，Vite 会代为转发。Meta 订阅需使用可从公网访问的 HTTPS 回调，只映射 Webhook 路径，配置 WHATSAPP_VERIFY_TOKEN 和 WHATSAPP_APP_SECRET，并订阅 messages 字段。缺少 App Secret 时，Webhook POST 仅用于环回联调，须提交匹配的 X-Whatsapp-Verify-Token。页面上的「模拟买家来信」可直接演示体检及回复预填。当前收件队列在进程内按时间保留最新 50 条，去重覆盖保留窗口，重启后清空。[Meta Webhook 示例](https://github.com/fbsamples/whatsapp-api-examples)
 

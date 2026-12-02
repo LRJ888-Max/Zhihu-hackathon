@@ -8,6 +8,8 @@ __pycache__/
 .env
 .env.*
 .whatsapp-auth/
+.mail-vault/
+.mail-sessions*
 F15/.whatsapp-auth/
 *.pem
 *.key

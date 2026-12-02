@@ -16,9 +16,38 @@ function displayDate(value, locale) {
 }
 
 
-async function request(path, data, key='', signal) {
+const mailStorageKey = 'kanshan.mail.sessions.v1';
+const waStorageKey = 'kanshan.wa.token.v1';
+
+function rememberedMail() {
+  try { return JSON.parse(localStorage.getItem(mailStorageKey)) ?? {}; }
+  catch { return {}; }
+}
+
+function rememberMail(provider, session, previousToken) {
+  try {
+    const records = rememberedMail();
+    if (session) records[provider] = session;
+    else if (records[provider]?.token === previousToken) delete records[provider];
+    localStorage.setItem(mailStorageKey,JSON.stringify(records));
+  } catch { /* The current tab can still use the session. */ }
+}
+
+function skipAutoMail(provider, signOut=false) {
+  try {
+    const cookie = 'kanshan_mail_signed_out_'+provider+'=1';
+    if (signOut) {
+      document.cookie = cookie+'; Path=/; Max-Age=31536000; SameSite=Strict'+
+        (location.protocol === 'https:' ? '; Secure' : '');
+    }
+    return document.cookie.split('; ').includes(cookie);
+  } catch { return false; }
+}
+
+async function request(path, data, key='', signal, waToken='') {
   const response = await fetch('/mail-api/'+path, {
-    method:'POST', headers:{'Content-Type':'application/json', ...(key ? {'X-Session':key} : {})},
+    method:'POST', headers:{'Content-Type':'application/json', ...(key ? {'X-Session':key} : {}),
+      ...(waToken ? {'X-WA-Session':waToken} : {})},
     body:JSON.stringify(data), signal
   });
   if (!response.headers.get('content-type')?.includes('application/json')) {
@@ -44,10 +73,10 @@ const customWebmail = new Map([
   ['zoho.com','https://mail.zoho.com/'], ['zohomail.com','https://mail.zoho.com/']
 ]);
 const emptyAccount = {address:'', code:'', imapHost:'', resolvedHost:'', token:'', items:[], selected:null, canDraft:false,
-  processed:[], manualDisconnect:false, status:'', autoConnecting:true};
+  processed:[], status:'', autoConnecting:true};
 const draftUrls = {qq:'https://mail.qq.com/', gmail:'https://mail.google.com/mail/#drafts'};
 
-export default function Mailbox({onChoose, onActionStateChange, draftSource, draft, editingDraft, locale, shortcutTarget, onOpenInbox}) {
+export default function Mailbox({onChoose, onSignOut, onActionStateChange, draftSource, draft, editingDraft, locale}) {
   const [channel,setChannel] = useState('qq');
   const [whatsAppOpened,setWhatsAppOpened] = useState(false);
   const [waConnected,setWaConnected] = useState(false);
@@ -58,7 +87,6 @@ export default function Mailbox({onChoose, onActionStateChange, draftSource, dra
   },[]);
   const en = locale === 'en';
   const [countTarget,setCountTarget] = useState(null);
-  const channelSelect = useRef(null);
   const isConnected = id=>id === 'whatsapp' ? waConnected : Boolean(accounts[id].token);
 
   function selectChannel(id) {
@@ -73,30 +101,22 @@ export default function Mailbox({onChoose, onActionStateChange, draftSource, dra
     </div>
     <label className="desk-channel-select">
       <span className="desk-mail-online" data-online={isConnected(channel)} aria-hidden="true" />
-      <select ref={channelSelect} aria-label={en ? 'Inbox channel' : '收件通道'} value={channel}
+      <select aria-label={en ? 'Inbox channel' : '收件通道'} value={channel}
         onChange={event=>selectChannel(event.target.value)}>
-        {mailChannels.map(([id,zh,label])=><option key={id} value={id}>{en ? label : zh}</option>)}
+        {mailChannels.map(([id,zh,label])=><option key={id} value={id}>
+          {en ? label : zh}{id !== channel && isConnected(id) && (en ? ' · Connected' : ' · 已连接')}
+        </option>)}
       </select>
     </label>
     {mailChannels.filter(([id])=>id!=='whatsapp').map(([provider,zh,label])=><div key={provider} hidden={channel!==provider} className="desk-inbox-channel">
       <EmailInbox provider={provider} label={en ? label : zh} account={accounts[provider]} updateAccount={updateAccount}
         countTarget={channel===provider ? countTarget : null}
-        {...{onChoose,onActionStateChange,draftSource,draft,editingDraft,locale}}/>
+        {...{onChoose,onSignOut,onActionStateChange,draftSource,draft,editingDraft,locale}}/>
     </div>)}
     {whatsAppOpened && <div hidden={channel!=='whatsapp'} className="desk-inbox-channel">
-      <WhatsAppInbox onChoose={onChoose} locale={locale} onConnectedChange={setWaConnected}
+      <WhatsAppInbox {...{onChoose,onSignOut,locale}} onConnectedChange={setWaConnected}
         countTarget={channel==='whatsapp' ? countTarget : null}/>
     </div>}
-    {shortcutTarget && createPortal(mailChannels.filter(([id])=>id!==channel).map(([id,zh,label])=>
-      <button key={id} type="button" onClick={()=>{
-        selectChannel(id);
-        onOpenInbox();
-        requestAnimationFrame(()=>channelSelect.current?.focus({preventScroll:true}));
-      }}>
-        {isConnected(id) && <span className="desk-mail-online" data-online="true" role="img" aria-label={en ? 'Connected' : '已连接'} />}
-        {id==='custom' ? (en ? 'IMAP' : '企业邮') : en ? label : zh}
-      </button>
-    ),shortcutTarget)}
   </section>;
 }
 
@@ -121,8 +141,8 @@ function InboxRow({item, sender, contact, subject, status, active, busy, onChoos
   </li>;
 }
 
-function EmailInbox({provider, label, account, updateAccount, onChoose, onActionStateChange, draftSource, draft, editingDraft, locale, countTarget}) {
-  const {address,code,imapHost,resolvedHost,token,autoConnecting,items,selected,status,canDraft,processed,manualDisconnect} = account;
+function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOut, onActionStateChange, draftSource, draft, editingDraft, locale, countTarget}) {
+  const {address,code,imapHost,resolvedHost,token,autoConnecting,items,selected,status,canDraft,processed} = account;
   const update = useCallback(change=>updateAccount(provider,change),[provider,updateAccount]);
   const [busy,setBusy] = useState(false);
   const [loading,setLoading] = useState(false);
@@ -140,23 +160,34 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
     : draftUrls[provider];
   const savedStatus = custom ? (draftUrl ? t.mailDraftSaved : t.customDraftSavedInClient)
     : (en ? 'Draft saved. Check '+label+' Drafts.' : '草稿已写入，请在 '+label+' 草稿箱核对。');
-  const clearConnection = useCallback(()=>{
-    update({token:'',code:'',resolvedHost:'',selected:null,items:[],processed:[],canDraft:false});
+  const clearConnection = useCallback((oldToken)=>{
+    rememberMail(provider,null,oldToken);
+    update(previous=>previous.token===oldToken ? {...emptyAccount,autoConnecting:false} : {});
     setFilter('all');
     setLoading(false);
-  },[update]);
+  },[provider,update]);
+  const rememberConnection = useCallback((result,token)=>{
+    const session = {token,address:result.address,imapHost:result.imapHost ?? '',canDraft:result.canDraft};
+    rememberMail(provider,session);
+    update({...session,code:'',status:'',resolvedHost:session.imapHost});
+  },[provider,update]);
   useEffect(() => {
     const controller = new AbortController();
-    if (manualDisconnect) return;
     async function connectConfiguredMailbox() {
+      const savedToken = rememberedMail()[provider]?.token;
       try {
-        const result = await request('connect',{auto:true,provider},'',controller.signal);
-        if (!controller.signal.aborted && result.configured) {
-          update({address:result.address,canDraft:result.canDraft,token:result.token,
-            ...(provider==='custom' && {resolvedHost:result.imapHost})});
+        if (savedToken) {
+          const result = await request('session',{},savedToken,controller.signal);
+          if (!controller.signal.aborted) rememberConnection(result,savedToken);
+        } else if (!skipAutoMail(provider)) {
+          const result = await request('connect',{auto:true,provider},'',controller.signal);
+          if (!controller.signal.aborted && result.configured) rememberConnection(result,result.token);
         }
       } catch (error) {
-        if (!controller.signal.aborted) update({status:error.message});
+        if (!controller.signal.aborted) {
+          if (savedToken && error.message === 'MAIL_SESSION_EXPIRED') rememberMail(provider,null,savedToken);
+          else update({status:error.message});
+        }
       } finally {
         if (!controller.signal.aborted) update({autoConnecting:false});
       }
@@ -167,7 +198,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
       clearTimeout(timer);
       controller.abort();
     };
-  }, [provider,update,manualDisconnect]);
+  }, [provider,rememberConnection,update]);
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
@@ -178,11 +209,11 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
       setLoading(true);
       try {
         const result = await request('list',{},token,controller.signal);
-        if (!controller.signal.aborted) update({items:result.items});
+        if (!controller.signal.aborted) update(previous=>previous.token===token ? {items:result.items} : {});
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (error.message === 'MAIL_SESSION_EXPIRED') clearConnection();
-        update({status:error.message});
+        if (error.message === 'MAIL_SESSION_EXPIRED') clearConnection(token);
+        else update(previous=>previous.token===token ? {status:error.message} : {});
       } finally {
         syncing = false;
         if (!controller.signal.aborted) setLoading(false);
@@ -202,7 +233,10 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
     update({status:''});
     try { await action(); }
     catch (error) {
-      if (error.message === 'MAIL_SESSION_EXPIRED') clearConnection();
+      if (error.message === 'MAIL_SESSION_EXPIRED') {
+        clearConnection(token);
+        return;
+      }
       const unconfirmed = draftUid && (error.message === 'MAIL_DRAFT_UNCONFIRMED' ||
         error.message === 'MAIL_SERVICE_UNAVAILABLE' || error instanceof TypeError || error instanceof SyntaxError);
       if (unconfirmed) {
@@ -215,7 +249,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
       running.current = false;
       setBusy(false);
     }
-  },[clearConnection,update]);
+  },[clearConnection,token,update]);
   function choose(item) {
     const source = {...item,provider};
     update({selected:source,status:''});
@@ -261,8 +295,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
       event.preventDefault();
       run(async()=>{
         const result=await request('connect',{address,code,provider,...(custom && {imapHost})});
-        update({canDraft:result.canDraft,token:result.token,code:'',status:'',
-          ...(custom && {address,imapHost,resolvedHost:result.imapHost})});
+        rememberConnection(result,result.token);
       });
     }}>
       <label>{en ? 'Email' : '邮箱地址'}<input required type="email" value={address} placeholder={custom ? 'sales@163.com / export@company.com' : undefined} onChange={event=>update({address:event.target.value})} className="desk-input" /></label>
@@ -275,14 +308,19 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
         ? 'Enable Google 2-Step Verification and generate a 16-character App password. This device needs access to imap.gmail.com:993.'
         : '请先开启 Google 两步验证并生成 16 位应用专用密码，确认本机可访问 imap.gmail.com:993。'}</p>}
       <button disabled={busy} className={button}>{en ? 'Connect' : '连接邮箱'}</button>
+      <p className="text-xs text-neutral-500">{t.mailRememberHint}</p>
     </form> : <>
       <div className="desk-inbox-status">
-        <span>{t.waLinked}</span>
+        <span className="desk-mail-address truncate" title={address}>{t.waLinked} · {address}</span>
         <button className="desk-text-button" disabled={busy} onClick={()=>run(async()=>{
-          await request('disconnect',{},token);
-          clearConnection();
-          update({manualDisconnect:true,status:en ? 'Disconnected.' : '已断开。'});
-        })}>{en ? 'Disconnect' : '断开'}</button>
+          try { await request('disconnect',{},token); }
+          catch (error) {
+            if (error.message !== 'MAIL_SESSION_EXPIRED') throw error;
+          }
+          skipAutoMail(provider,true);
+          clearConnection(token);
+          onSignOut?.(provider);
+        })}>{t.mailSignOut}</button>
         <button className="desk-text-button desk-inbox-refresh" disabled={busy || loading} onClick={()=>{update({status:''});setRefresh(refresh+1);}}>
           {loading ? (en ? 'Syncing…' : '正在同步…') : (en ? '↻ Refresh inbox' : '↻ 刷新收件箱')}
         </button>
@@ -320,13 +358,14 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onAction
   </>;
 }
 
-function WhatsAppInbox({onChoose, locale, onConnectedChange, countTarget}) {
+function WhatsAppInbox({onChoose, onSignOut, locale, onConnectedChange, countTarget}) {
   const [inbox,setInbox] = useState(null);
   const [status,setStatus] = useState(false);
   const [busy,setBusy] = useState(false);
   const [filter,setFilter] = useState('all');
   const [selected,setSelected] = useState(null);
   const pending = useRef(null);
+  const sessionToken = useRef(null);
   const en = locale === 'en';
   const t = interfaceCopy(locale);
   const bridgeStatus = inbox?.bridgeStatus;
@@ -349,19 +388,39 @@ function WhatsAppInbox({onChoose, locale, onConnectedChange, countTarget}) {
     if (action !== 'list') setBusy(true);
     setStatus(false);
     try {
-      const result = await request('whatsapp/'+action,{},'',controller.signal);
+      if (sessionToken.current === null) {
+        try { sessionToken.current = localStorage.getItem(waStorageKey) ?? ''; }
+        catch { sessionToken.current = ''; }
+      }
+      const result = await request('whatsapp/'+action,{},'',controller.signal,sessionToken.current);
       if (controller.signal.aborted) return;
+      if (result.waSessionToken) {
+        sessionToken.current = result.waSessionToken;
+        try { localStorage.setItem(waStorageKey,sessionToken.current); } catch { /* Use the token in this tab. */ }
+      }
+      if (action === 'qr/disconnect') {
+        sessionToken.current = '';
+        try { localStorage.removeItem(waStorageKey); } catch { /* Storage is unavailable. */ }
+        setSelected(null);
+        setFilter('all');
+        onSignOut?.('whatsapp','qr');
+      }
       setInbox(result);
       return result;
-    } catch {
-      if (!controller.signal.aborted) setStatus(true);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        if (error.message === 'WA_OCCUPIED') {
+          setInbox(previous=>({...previous,bridgeStatus:'occupied',qrDataUrl:null,account:null,bridgeError:null,
+            items:previous?.items.filter(item=>item.source!=='qr') ?? []}));
+        } else setStatus(error.message);
+      }
     } finally {
       if (pending.current?.controller === controller) {
         pending.current = null;
         setBusy(false);
       }
     }
-  },[]);
+  },[onSignOut]);
 
   useEffect(()=>{
     load('list');
@@ -380,9 +439,10 @@ function WhatsAppInbox({onChoose, locale, onConnectedChange, countTarget}) {
     onChoose({...item,provider:'whatsapp'});
   }
 
-  const bridgeError = inbox?.bridgeError;
+  const bridgeError = status || inbox?.bridgeError;
   const errorText = bridgeError === 'WA_RECONNECTING' ? t.waReconnecting
-    : bridgeError === 'WA_DISCONNECT_UNCONFIRMED' ? t.waDisconnectUnconfirmed : t.waConnectionFailed;
+    : bridgeError === 'WA_DISCONNECT_UNCONFIRMED' ? t.waDisconnectUnconfirmed
+    : bridgeError === 'WA_NOT_OWNER' ? t.waOccupied : status ? t.waLoadFailed : t.waConnectionFailed;
   const tail = account?.phone ? '•••• '+account.phone.slice(-4) : '';
   const label = item=>item.name || item.phone || t.waUnknownSender;
 
@@ -416,7 +476,8 @@ function WhatsAppInbox({onChoose, locale, onConnectedChange, countTarget}) {
         <button type="button" className="desk-button" disabled={busy} onClick={()=>load('qr/disconnect')}>{t.waCancel}</button>
       </div>
     </div>}
-    {(status || bridgeError) && <p role="status" className="desk-mail-status">{status ? t.waLoadFailed : errorText}</p>}
+    {bridgeStatus === 'occupied' && <p role="status" className="desk-mail-status">{t.waOccupied}</p>}
+    {bridgeError && <p role="status" className="desk-mail-status">{errorText}</p>}
     {items.length > 0 && <InboxFilters {...{filter,setFilter,en}} />}
     {visible.length ? <ul className="desk-inbox-list desk-thin-scroll">
       {visible.map(item=><InboxRow key={item.uid} item={item} sender={label(item)} contact={item.phone}

@@ -71,25 +71,9 @@
   flex: none;
   margin-top: auto;
   border-top: 1px solid var(--line);
-  padding: 10px 18px 14px;
+  padding: 12px 18px 14px;
 }
-.desk-channel-shortcuts, .desk-channel-links {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.desk-channel-shortcuts { justify-content: space-between; color: var(--muted); font-size: 11.5px; }
-.desk-channel-links button {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: #52525b;
-  cursor: pointer;
-}
-.desk-channel-links button + button::before { content: "·"; margin-inline: 1px 2px; color: #a1a1aa; }
-.desk-channel-links button:hover { color: var(--ink); text-decoration: underline; }
-.desk-interface-language { display: inline-block; margin-top: 8px; }
+.desk-interface-language { display: inline-block; }
 .desk-interface-language select { min-height: 30px; padding: 3px 24px 3px 10px; border-radius: 7px; }
 
 .desk-main { width: 100%; min-width: 0; max-width: 1320px; margin-inline: auto; padding: 6px 32px 32px; }
@@ -224,7 +208,6 @@
 .desk-mail-online { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #a1a1aa; }
 .desk-mail-online[data-online="true"] { background: #10b981; }
 .desk-channel-select .desk-mail-online { position: absolute; top: calc(50% - 3px); left: 10px; pointer-events: none; }
-.desk-channel-links .desk-mail-online { width: 5px; height: 5px; }
 .desk-inbox-status {
   display: flex;
   flex-wrap: wrap;
@@ -235,6 +218,7 @@
   font-size: 11.5px;
 }
 .desk-inbox-status button { min-height: 26px; }
+.desk-mail-address { flex: 1 1 0; min-width: 0; }
 .desk-inbox-refresh { margin-inline-start: auto; }
 .desk-inbox-filters {
   display: flex;

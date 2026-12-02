@@ -1,11 +1,13 @@
 import atexit
 import email
+import hashlib
 import hmac
 import imaplib
 import ipaddress
 import json
 import os
 import re
+import secrets
 import socket
 import ssl
 import subprocess
@@ -18,6 +20,7 @@ from email.message import EmailMessage
 from email.utils import getaddresses, make_msgid, parsedate_to_datetime
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from time import monotonic
 from urllib.parse import parse_qs, urlsplit
 from pathlib import Path
 import sys
@@ -28,7 +31,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from F13.probe import check_domain
 from F2.model import run_model
-from F15.sessions import MailSessions, SessionExpired
+from F15.sessions import MailSessions, SessionExpired, atomic_write
 
 
 class MailAuthError(Exception):
@@ -37,7 +40,7 @@ class MailAuthError(Exception):
 HOST = '127.0.0.1'
 PORT = int(os.environ.get('KANSHAN_BACKEND_PORT', '8768'))
 ORIGIN = f"http://127.0.0.1:{int(os.environ.get('KANSHAN_WEB_PORT', '8767'))}"
-mail_sessions = MailSessions()
+mail_sessions = MailSessions(storage_dir=Path(__file__).resolve().with_name('.mail-vault'))
 MAIL_PROVIDERS = {
     'qq': ('imap.qq.com', 'QQ_MAIL_ADDRESS', 'QQ_MAIL_AUTH_CODE'),
     'gmail': ('imap.gmail.com', 'GMAIL_ADDRESS', 'GMAIL_APP_PASSWORD'),
@@ -62,6 +65,7 @@ WEBHOOK = '/whatsapp/webhook'
 WA_START = '/whatsapp/qr/start'
 WA_DISCONNECT = '/whatsapp/qr/disconnect'
 LOOPBACK = ('127.0.0.1', '::1')
+PROXY_HEADERS = ('X-Forwarded-For', 'X-Real-IP', 'Forwarded', 'X-Forwarded-Host', 'X-Forwarded-Proto')
 whatsapp_messages = deque(maxlen=50)
 whatsapp_lock = threading.Lock()
 
@@ -180,10 +184,11 @@ class WhatsAppBridge:
         self.script = script
         self.auth_dir = auth_dir
         self.process = None
-        self.commands = threading.Lock()
+        self.commands = threading.RLock()
         self.changed = threading.Condition()
         self.auto_resume = True
         self.disconnect_pending = False
+        self.started_at = None
         self._set_state('disconnected')
 
     def _directory(self):
@@ -196,6 +201,47 @@ class WhatsAppBridge:
     def snapshot(self):
         with self.changed:
             return self.state.copy()
+
+    def owner_hash(self):
+        path = self._directory() / 'owner.json'
+        try:
+            return json.loads(path.read_bytes())['owner_hash']
+        except FileNotFoundError:
+            return None
+
+    def is_owner(self, token):
+        owner = self.owner_hash()
+        return bool(owner and token and hmac.compare_digest(
+            owner, hashlib.sha256(token.encode()).hexdigest()))
+
+    def occupied(self):
+        status = self.state['bridgeStatus']
+        if status == 'connected':
+            return True
+        if status in ('connecting', 'qr'):
+            return self.started_at is None or monotonic() - self.started_at < 90
+        # After restart, protect the device until its owner resumes it.
+        return (self.auto_resume and status == 'disconnected'
+                and (self._directory() / 'creds.json').is_file())
+
+    def claim(self, token):
+        """Reserve the QR and its subsequent connection for one browser."""
+        with self.commands, self.changed:
+            if self.is_owner(token):
+                self.start()
+                return token
+            if self.occupied():
+                return None
+            directory = self._directory()
+            if (directory / 'owner.json').exists() or (directory / 'creds.json').exists():
+                if not self.disconnect():
+                    return None
+            token = secrets.token_urlsafe(32)
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            owner = {'owner_hash': hashlib.sha256(token.encode()).hexdigest()}
+            atomic_write(directory / 'owner.json', json.dumps(owner).encode())
+            self.start()
+            return token
 
     def _read(self, process):
         try:
@@ -220,7 +266,8 @@ class WhatsAppBridge:
 
     def _event(self, event):
         if event.get('type') == 'messages':
-            receive_bridge_messages(event)
+            if self.auto_resume and not self.disconnect_pending:
+                receive_bridge_messages(event)
             return
         status = event.get('status')
         if event.get('type') != 'status' or status not in ('disconnected', 'connecting', 'qr', 'connected', 'error'):
@@ -234,6 +281,8 @@ class WhatsAppBridge:
             return
         if status == 'disconnected':
             self.auto_resume = False
+        if status == 'connected':
+            self.started_at = None
         self._set_state(status, qr if status == 'qr' else None,
                         event.get('account') if status == 'connected' else None, event.get('error'))
         self.changed.notify_all()
@@ -264,6 +313,7 @@ class WhatsAppBridge:
                 return
             self.disconnect_pending = False
             self.auto_resume = True
+            self.started_at = monotonic()
             self._set_state('connecting')
             self._send('connect')
 
@@ -277,15 +327,27 @@ class WhatsAppBridge:
     def disconnect(self):
         with self.commands, self.changed:
             self.auto_resume = False
-            if self.process is None and not (self._directory()/'creds.json').is_file():
-                self._set_state('disconnected')
-                return
-            self.disconnect_pending = True
-            self._set_state('connecting')
-            if self._send('disconnect') and not self.changed.wait_for(
-                lambda: not self.disconnect_pending or self.process is None, timeout=6
-            ):
-                self._set_state('error', error='WA_DISCONNECT_UNCONFIRMED')
+            directory = self._directory()
+            # The worker stops its socket and flushes pending credential writes before acknowledging.
+            if self.process is not None or (directory/'creds.json').is_file():
+                self.disconnect_pending = True
+                self._set_state('connecting')
+                sent = self._send('disconnect')
+                confirmed = sent and self.changed.wait_for(
+                    lambda: not self.disconnect_pending or self.process is None, timeout=6
+                )
+                if not confirmed or self.state['bridgeStatus'] != 'disconnected':
+                    self._set_state('error', error='WA_DISCONNECT_UNCONFIRMED')
+                    return False
+            (directory/'owner.json').unlink(missing_ok=True)
+            with whatsapp_lock:
+                public = [item for item in whatsapp_messages if item['source'] != 'qr']
+                whatsapp_messages.clear()
+                whatsapp_messages.extend(public)
+            self.disconnect_pending = False
+            self.started_at = None
+            self._set_state('disconnected')
+            return True
 
     def close(self):
         with self.commands, self.changed:
@@ -308,17 +370,22 @@ whatsapp_bridge = WhatsAppBridge()
 atexit.register(whatsapp_bridge.close)
 
 
-def whatsapp_inbox(local=True):
-    state = whatsapp_bridge.snapshot() if local else {
-        'bridgeStatus': 'disconnected', 'qrDataUrl': None, 'account': None, 'bridgeError': None}
-    with whatsapp_lock:
-        items = [{key: value for key, value in item.items() if key != '_history'}
-                 for item in whatsapp_messages if local or item['source'] != 'qr']
+def whatsapp_inbox(token=None, resume=False):
+    with whatsapp_bridge.changed:
+        owner = whatsapp_bridge.is_owner(token)
+        if owner and resume:
+            whatsapp_bridge.resume()
+        state = whatsapp_bridge.snapshot() if owner else {
+            'bridgeStatus': 'occupied' if whatsapp_bridge.occupied() else 'disconnected',
+            'qrDataUrl': None, 'account': None, 'bridgeError': None}
+        with whatsapp_lock:
+            items = [{key: value for key, value in item.items() if key != '_history'}
+                     for item in whatsapp_messages if owner or item['source'] != 'qr']
     return {'items': items, 'webhookPath': '/mail-api'+WEBHOOK,
             'verifyConfigured': bool(verify_token()), 'secretConfigured': bool(app_secret()), **state}
 
 
-def simulate_whatsapp():
+def simulate_whatsapp(token=None):
     number = '27825550198'
     uid = 'demo.'+uuid4().hex
     receive_whatsapp({'object': 'whatsapp_business_account', 'entry': [{'changes': [{
@@ -329,7 +396,7 @@ def simulate_whatsapp():
                           'text': {'body': 'We are a wholesaler in Durban, South Africa. Please quote 500 solar work lights, CIF Durban. We have paid by EFT. Attached is our POP, please ship the order immediately and send the tracking number.'}}],
         },
     }]}]}, source='demo')
-    return {**whatsapp_inbox(), 'simulatedUid': uid}
+    return {**whatsapp_inbox(token), 'simulatedUid': uid}
 
 
 def domain_name(value, error):
@@ -521,11 +588,12 @@ def connect_mailbox(data):
             can_draft = False
         else:
             can_draft = True
-    result = {'token': mail_sessions.open(account), 'canDraft': can_draft}
+    result = {'token': mail_sessions.open(account, can_draft=can_draft),
+              'canDraft': can_draft, 'address': address}
     if provider == 'custom':
         result['imapHost'] = host
     if auto:
-        result.update(configured=True, address=address)
+        result['configured'] = True
     return result
 
 
@@ -606,11 +674,14 @@ def save_draft(session, uid, body):
         folder = drafts_folder(client)
         # A missing APPEND response does not prove the write failed.
         session.uncertain.add(uid)
+        mail_sessions.persist(session)
         status, _ = client.append(folder, r'(\Draft)', None, encoded)
         session.uncertain.discard(uid)
         if status != 'OK':
+            mail_sessions.persist(session)
             raise ValueError('邮箱未接受草稿写入，请检查草稿箱')
         session.written.add(uid)
+        mail_sessions.persist(session)
     return {'ok': True}
 
 
@@ -620,23 +691,36 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
+    def origin_allowed(self):
+        return self.headers.get('Origin') == self.origin
+
+    def direct_local(self):
+        if self.client_address[0] not in LOOPBACK or any(name in self.headers for name in PROXY_HEADERS):
+            return False
+        host = self.headers.get('Host', '')
+        return bool(re.fullmatch(r'(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]+)?', host, re.I))
+
+    def send_cors(self):
+        self.send_header('Vary', 'Origin')
+        if self.origin_allowed():
+            self.send_header('Access-Control-Allow-Origin', self.headers['Origin'])
+
     def send_json(self, result, status=200):
         self.send_response(status)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
-        if self.headers.get('Origin') == self.origin:
-            self.send_header('Access-Control-Allow-Origin', self.origin)
+        self.send_cors()
         self.end_headers()
         self.wfile.write(json.dumps(result, ensure_ascii=False).encode())
 
     def do_OPTIONS(self):
-        if self.headers.get('Origin') != self.origin:
+        if not self.origin_allowed():
             self.send_error(403)
             return
         self.send_response(204)
-        self.send_header('Access-Control-Allow-Origin', self.origin)
+        self.send_cors()
         self.send_header('Access-Control-Allow-Methods', 'POST')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Session')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Session, X-WA-Session')
         self.end_headers()
 
     def do_GET(self):
@@ -667,18 +751,14 @@ class Handler(BaseHTTPRequestHandler):
             return hmac.compare_digest(signature.encode(), expected.encode())
         token = verify_token()
         supplied = self.headers.get('X-Whatsapp-Verify-Token', '')
-        return self.client_address[0] in LOOPBACK and bool(token) and hmac.compare_digest(supplied.encode(), token.encode())
+        return self.direct_local() and bool(token) and hmac.compare_digest(supplied.encode(), token.encode())
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if path != WEBHOOK and self.headers.get('Origin') != self.origin:
+        if path != WEBHOOK and not self.origin_allowed():
             self.send_error(403)
             return
-        local = self.client_address[0] in LOOPBACK
-        if path in ('/whatsapp/simulate', WA_START, WA_DISCONNECT) and not local:
-            self.send_error(403)
-            return
-        if path not in ('/connect', '/disconnect', '/list', '/draft', '/model', '/domain',
+        if path not in ('/connect', '/disconnect', '/session', '/list', '/draft', '/model', '/domain',
                         WEBHOOK, '/whatsapp/list', '/whatsapp/simulate', WA_START, WA_DISCONNECT):
             self.send_error(404)
             return
@@ -698,33 +778,48 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         status = 200
+        wa_token = self.headers.get('X-WA-Session')
         try:
             if path == WEBHOOK:
                 result = {'ok': True, 'received': receive_whatsapp(data)}
             elif path == '/whatsapp/list':
-                if local:
-                    whatsapp_bridge.resume()
-                result = whatsapp_inbox(local=local)
+                result = whatsapp_inbox(wa_token, resume=True)
             elif path == WA_START:
-                whatsapp_bridge.start()
-                result = whatsapp_inbox()
+                with whatsapp_bridge.commands:
+                    token = whatsapp_bridge.claim(wa_token)
+                    result = whatsapp_inbox(token)
+                    if token:
+                        result['waSessionToken'] = token
+                    else:
+                        status = 409
+                        result.update(bridgeStatus='occupied', error='WA_OCCUPIED')
             elif path == WA_DISCONNECT:
-                whatsapp_bridge.disconnect()
-                result = whatsapp_inbox()
+                with whatsapp_bridge.commands:
+                    if not (whatsapp_bridge.is_owner(wa_token) or self.direct_local()):
+                        status, result = 403, {'error':'WA_NOT_OWNER'}
+                    elif whatsapp_bridge.disconnect():
+                        result = whatsapp_inbox()
+                    else:
+                        status, result = 503, {'error':'WA_DISCONNECT_UNCONFIRMED'}
             elif path == '/whatsapp/simulate':
-                result = simulate_whatsapp()
+                result = simulate_whatsapp(wa_token)
             elif path == '/model':
                 result = run_model(data)
             elif path == '/domain':
                 result = {'status':check_domain(data.get('domain'))}
             elif path == '/connect':
-                result = connect_mailbox(data)
+                result = ({'configured': False} if data.get('auto') is True and not self.direct_local()
+                          else connect_mailbox(data))
             else:
                 with mail_sessions.access(self.headers.get('X-Session')) as session:
                     try:
                         if path == '/disconnect':
                             mail_sessions.revoke(session)
                             result = {'ok':True}
+                        elif path == '/session':
+                            account = mail_sessions.credentials(session)
+                            result = {'ok': True, 'address': account[0], 'canDraft': session.can_draft,
+                                      'imapHost': account[2] if len(account) > 2 else ''}
                         elif path == '/list':
                             result = list_messages(session)
                         else:

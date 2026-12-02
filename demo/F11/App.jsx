@@ -1,4 +1,4 @@
-import {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import Mailbox, {mailChannels} from '../F15/Mailbox.jsx';
 import {prepareInquiry, restorePastedLineBreaks} from '../F1/clean.js';
 import {fieldValues} from '../F2/extract.js';
@@ -173,7 +173,6 @@ export default function App() {
   const [sidebarTab, setSidebarTab] = useState('mail');
   const [mailSource, setMailSource] = useState(null);
   const [intakeSource, setIntakeSource] = useState('manual');
-  const [channelShortcuts, setChannelShortcuts] = useState(null);
   const [feedbackCount, setFeedbackCount] = useState(localFeedbackCount);
   const [mailDraftAction, setMailDraftAction] = useState(null);
   const [knownBuyerDomain, setKnownBuyerDomain] = useState('');
@@ -194,6 +193,19 @@ export default function App() {
   const input = useRef(null);
   const draftInput = useRef(null);
   const results = useRef(null);
+  const clearInboxSource = useCallback((provider, source)=>{
+    if (mailSource?.provider !== provider || (source && mailSource.source !== source)) return;
+    setInquiry('');
+    setIntakeSource('manual');
+    setMailSource(null);
+    setMailDraftAction(null);
+    setAnalysis(null);
+    setDraftBuffer(null);
+    setDraftEdits({});
+    setFeedbackDraft(null);
+    setValidation('');
+    setMessage('');
+  },[mailSource]);
 
   useEffect(() => {
     document.documentElement.lang = locale==='en' ? 'en' : 'zh-CN';
@@ -384,7 +396,8 @@ export default function App() {
     const signals = domainSignal(domainSource);
     const businessDomain = signals.length ? undefined : buyerDomain(domainSource);
     const domainComparison = compareBuyerDomains(buyerDomain(domainSource),knownDomain);
-    setAnalysis({id:crypto.randomUUID(), source, buyerContact, buyerPhone, domain:businessDomain, domainStatus:businessDomain ? 'checking' : null,
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte=>byte.toString(16).padStart(2,'0')).join('');
+    setAnalysis({id, source, buyerContact, buyerPhone, domain:businessDomain, domainStatus:businessDomain ? 'checking' : null,
       modelInput:{text:cleaned,signals,domainComparison,language}, modelStatus:'modelChecking'});
     setVersion(0);
     setDraftEdits({});
@@ -477,9 +490,8 @@ export default function App() {
             </div>
             <span id="desk-domain-set" hidden>{t.domainSet}</span>
             <div id="desk-panel-mail" role="tabpanel" aria-labelledby="desk-tab-mail" hidden={sidebarTab !== 'mail'} className="desk-sidebar-panel">
-              <Mailbox onChoose={chooseMail} onActionStateChange={setMailDraftAction} draftSource={analysis?.source}
-                draft={draftText} editingDraft={editingDraft && Boolean(analysis)} locale={locale}
-                shortcutTarget={channelShortcuts} onOpenInbox={()=>setSidebarTab('mail')} />
+              <Mailbox onChoose={chooseMail} onSignOut={clearInboxSource} onActionStateChange={setMailDraftAction} draftSource={analysis?.source}
+                draft={draftText} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
             </div>
             <section id="desk-panel-samples" role="tabpanel" aria-labelledby="desk-tab-samples"
               hidden={sidebarTab !== 'samples'} className="desk-sidebar-panel desk-library">
@@ -531,10 +543,6 @@ export default function App() {
               </label>
             </section>
             <div className="desk-sidebar-footer">
-              <div className="desk-channel-shortcuts">
-                <span>{t.otherChannels}</span>
-                <div ref={setChannelShortcuts} className="desk-channel-links" />
-              </div>
               <label className="desk-interface-language">
                 <span className="sr-only">{t.language}</span>
                 <select value={locale} onChange={event=>setLocale(event.target.value)} className="desk-button desk-select">

@@ -1,4 +1,4 @@
-"""Run the built workbench and its APIs on one Windows-friendly loopback port."""
+"""Run the built workbench and its APIs on one HTTP port."""
 
 import argparse
 import json
@@ -18,7 +18,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(ROOT))
 
 from F2.model import load_dotenv, model_provider, model_status, opener
-from F15.server import WEBHOOK, Handler, LocalServer, mail_sessions
+from F15.server import LOOPBACK, WEBHOOK, Handler, LocalServer, mail_sessions
 
 
 APP_NAME = 'kanshan-workbench'
@@ -26,9 +26,26 @@ DIST = ROOT / 'F11' / 'dist'
 
 
 class WorkbenchHandler(Handler, SimpleHTTPRequestHandler):
-    @property
-    def origin(self):
-        return f'http://127.0.0.1:{self.server.server_port}'
+    def origin_allowed(self):
+        origins = self.headers.get_all('Origin', [])
+        if len(origins) != 1 or not origins[0].isascii():
+            return False
+        try:
+            origin = urlsplit(origins[0])
+            if (origin.scheme not in ('http', 'https') or not origin.hostname or origin.username is not None
+                    or origins[0] != f'{origin.scheme}://{origin.netloc}'):
+                return False
+            origin.port  # Reject malformed or out-of-range ports.
+        except ValueError:
+            return False
+        allowed = os.environ.get('KANSHAN_ALLOWED_ORIGINS', '').split(',')
+        if any(item.strip() for item in allowed):
+            return origins[0].casefold() in {item.strip().casefold() for item in allowed}
+        host = self.headers.get('Host', '')
+        if self.client_address[0] in LOOPBACK and os.environ.get('KANSHAN_TRUST_PROXY') == '1':
+            host = self.headers.get('X-Forwarded-Host', host)
+        expected_host = host.split(',', 1)[0].strip()
+        return origin.netloc.casefold() == expected_host.casefold()
 
     def send_head(self):
         path = urlsplit(self.path).path
@@ -96,8 +113,9 @@ def running_workbench(url):
 
 def main():
     load_dotenv()
-    parser = argparse.ArgumentParser(description='Run the workbench locally.')
-    parser.add_argument('--port', type=int, default=8766)
+    parser = argparse.ArgumentParser(description='Run the workbench server.')
+    parser.add_argument('--host', default=os.environ.get('KANSHAN_HOST', '127.0.0.1'))
+    parser.add_argument('--port', type=int, default=os.environ.get('KANSHAN_PORT', '8766'))
     parser.add_argument('--build', action='store_true', help='Build the frontend before starting.')
     model = parser.add_mutually_exclusive_group()
     model.add_argument('--model')
@@ -106,7 +124,8 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error('端口须在 1 至 65535 之间')
-    print_url = f'http://127.0.0.1:{args.port}'
+    local_host = '127.0.0.1' if args.host == '0.0.0.0' else args.host
+    print_url = f'http://{local_host}:{args.port}'
     if running_workbench(print_url):
         print(f'工作台已运行 {print_url}', flush=True)
         return
@@ -126,7 +145,7 @@ def main():
     key = os.environ.get('DEEPSEEK_API_KEY', '').strip()
     use_deepseek = args.deepseek or (
         args.model is None and not args.no_model and bool(key)
-        and os.environ.get('KANSHAN_MODEL_PROVIDER') == 'deepseek'
+        and os.environ.get('KANSHAN_MODEL_PROVIDER', 'deepseek') == 'deepseek'
     )
     ollama_model = args.model if args.model is not None else os.environ.get('KANSHAN_OLLAMA_MODEL', 'qwen2.5:0.5b')
     os.environ['KANSHAN_OLLAMA_MODEL'] = '' if args.no_model else ollama_model
@@ -139,7 +158,7 @@ def main():
         os.environ['DEEPSEEK_API_KEY'] = key
     factory = partial(WorkbenchHandler, directory=str(DIST))
     try:
-        httpd = LocalServer(('127.0.0.1',args.port),factory)
+        httpd = LocalServer((args.host,args.port),factory)
     except OSError:
         if running_workbench(print_url):
             print(f'工作台已运行 {print_url}', flush=True)

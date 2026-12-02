@@ -31,6 +31,7 @@ export default defineConfig({
           proxy.on('proxyReq',(forwarded,incoming)=>{
             if (incoming.headers.origin === devOrigin && incoming.headers.host === '127.0.0.1:8767') {
               forwarded.setHeader('Origin',deepseekOrigin);
+              forwarded.setHeader('Host',new URL(deepseekOrigin).host);
             }
           });
         }
