@@ -110,10 +110,16 @@ function localFeedbackCount() {
 }
 
 function EvidenceCard({entry, t, localized}) {
+  const isArticle = entry.kind === 'article';
+  const title = localized(entry,'title');
   return <div className="mt-2 rounded-md border border-neutral-200 bg-neutral-50 p-2">
-    <p className="text-xs text-neutral-600">{t.zhihu} · {entry.author} · {t.edited} {entry.editedOn}</p>
-    <a className="mt-1 block underline" href={entry.url} target="_blank" rel="noreferrer">{localized(entry,'title')}</a>
-    <p className="mt-1 text-xs text-neutral-700">{localized(entry,'summary')}</p>
+    <p className="text-xs text-neutral-600">{entry.author}</p>
+    <p className="mt-1">{title}</p>
+    {!isArticle && <p className="mt-1 text-xs text-neutral-700">{localized(entry,'summary')}</p>}
+    <a className="mt-1 inline-flex min-h-11 items-center underline" href={entry.url} target="_blank" rel="noreferrer"
+      aria-label={(isArticle ? t.openZhihuArticle : t.openZhihuAnswer)+' · '+title}>
+      {isArticle ? t.openZhihuArticle : t.openZhihuAnswer} ↗
+    </a>
   </div>;
 }
 

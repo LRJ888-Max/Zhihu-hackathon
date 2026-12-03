@@ -474,7 +474,7 @@ test('最后八条规则都载入对应依据并生成可用的五语追问',()=
   const cases = [
     ['PAY-08','We will pay only after we resell the goods.','172232369'],
     ['PORT-06','Transshipment port: Singapore. Final destination: Hamburg. Please omit the final destination from the bill of lading.','2380013694'],
-    ['SCAM-02','Please replace the previously verified bank account with a new account.','2250170269'],
+    ['SCAM-02','Please replace the previously verified bank account with a new account.','458456519'],
     ['SCAM-03','Please pay the vendor registration fee before we issue the purchase order.','350823082'],
     ['SCAM-03','须先缴纳供应商入围费才发正式采购订单。','350823082'],
     ['SCAM-06','Please enter your email password on the external portal to view the purchase order.','1318800901'],
@@ -492,7 +492,13 @@ test('最后八条规则都载入对应依据并生成可用的五语追问',()=
     const [hit] = risk.hits;
     if (comparison) assert.deepEqual({signal:hit.signal,context:hit.context},comparison);
     else assert.ok(text.includes(hit.signal),raw);
-    assert.equal(hit.evidence.url,'https://www.zhihu.com/en/answer/'+answerId);
+    if (id==='SCAM-02') {
+      assert.equal(hit.evidence.kind,'article');
+      assert.equal(hit.evidence.url,'https://www.zhihu.com/en/article/'+answerId);
+      assert.equal(hit.evidenceList[1].url,'https://www.zhihu.com/en/answer/2250170269');
+    } else {
+      assert.equal(hit.evidence.url,'https://www.zhihu.com/en/answer/'+answerId);
+    }
     for (const language of ['zh','en','es','fr','pt']) {
       const reply = draft(fields,risk.hits,language,0);
       assert.ok(reply.includes(hit.questions[language]),language+': '+raw);
@@ -537,9 +543,10 @@ test('域名比对要求人工基准，只核实同后缀主域名的单处编�
 
 test('34 条规则和至少 30 条唯一回答保持引用关系一致',()=>{
   assert.ok(rules.length>=34);
-  assert.ok(Object.keys(answers).length>=30);
-  const answerNumbers=Object.values(answers).map(entry=>entry.url.match(/\/(\d+)\/?$/)[1]);
-  assert.equal(new Set(answerNumbers).size,answerNumbers.length);
+  const answerEntries=Object.values(answers).filter(entry=>entry.kind==='answer');
+  assert.ok(answerEntries.length>=30);
+  const sourceIds=Object.values(answers).map(entry=>entry.kind+':'+entry.url.match(/\/(\d+)\/?$/)[1]);
+  assert.equal(new Set(sourceIds).size,sourceIds.length);
   for (const [id,entry] of Object.entries(answers)) {
     for (const ruleId of entry.ruleIds) {
       assert.ok(rules.some(rule=>rule.id===ruleId && rule.evidenceIds.includes(id)),ruleId+' / '+id);
@@ -557,8 +564,9 @@ test('专家计入补充证据，要求同意记录并按知乎主页去重',()=
   const first={author:'测试答主',url:'https://www.zhihu.com/en/answer/100001'};
   const second={author:'测试答主',url:'https://www.zhihu.com/en/answer/100002'};
   const other={author:'另一测试答主',url:'https://www.zhihu.com/en/answer/100003'};
+  const article={kind:'article',author:'测试答主',url:'https://www.zhihu.com/en/article/100001'};
   const hits=[
-    {id:'PORT-01',evidence:other,evidenceList:[other,first,second]},
+    {id:'PORT-01',evidence:other,evidenceList:[other,first,second,article]},
     {id:'PAY-05',evidence:second,evidenceList:[second]}
   ];
   const expert={name:'测试答主',market:'测试市场',url:'https://www.zhihu.com/people/fixture-expert',

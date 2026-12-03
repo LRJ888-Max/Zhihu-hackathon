@@ -253,6 +253,20 @@
       "BUYER-02"
     ]
   },
+  "SCAM-A01": {
+    "kind": "article",
+    "title": "外贸诈骗案例：付款前收到收款账户变更邮件",
+    "titleEn": "Trade fraud case: a payment account change by email",
+    "author": "外贸啊寻",
+    "editedOn": "2022-01-17",
+    "url": "https://www.zhihu.com/en/article/458456519",
+    "verification": "indexed-official-article",
+    "verifiedOn": "2026-12-03",
+    "publication": "pending",
+    "ruleIds": [
+      "SCAM-02"
+    ]
+  },
   "SCAM-E03": {
     "kind": "answer",
     "title": "外贸企业遇到外贸骗子怎么办（页面标题意译）",

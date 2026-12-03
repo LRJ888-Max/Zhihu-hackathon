@@ -1,18 +1,22 @@
 import catalogue from './answers.json' with {type:'json'};
 
-const answerNumbers = new Set();
+const sourceIds = new Set();
 for (const [id, entry] of Object.entries(catalogue)) {
-  const answer = /^https:\/\/www\.zhihu\.com\/(?:question\/\d+\/answer\/|en\/answer\/)(\d+)\/?$/.exec(entry.url);
-  if (entry.kind !== 'answer' ||
-      !answer || answerNumbers.has(answer[1]) ||
-      !entry.title?.trim() || !entry.author?.trim() || !entry.summary?.trim() ||
+  const isAnswer = entry.kind === 'answer';
+  const answer = isAnswer && /^https:\/\/www\.zhihu\.com\/(?:question\/\d+\/answer\/|en\/answer\/)(\d+)\/?$/.exec(entry.url);
+  const article = entry.kind === 'article' && /^https:\/\/www\.zhihu\.com\/en\/article\/(\d+)\/?$/.exec(entry.url);
+  const sourceId = entry.kind+':'+(answer || article)?.[1];
+  const validSource = (answer && entry.verification === 'visible-official-answer' && entry.summary?.trim()) ||
+    (article && entry.verification === 'indexed-official-article');
+  if (!validSource || sourceIds.has(sourceId) ||
+      !entry.title?.trim() || !entry.author?.trim() ||
       !Array.isArray(entry.ruleIds) || !entry.ruleIds.length ||
       !entry.ruleIds.every(ruleId=>typeof ruleId==='string' && ruleId.trim()) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(entry.editedOn) || !/^\d{4}-\d{2}-\d{2}$/.test(entry.verifiedOn) ||
-      entry.verification !== 'visible-official-answer' || !['pending','approved'].includes(entry.publication)) {
+      !['pending','approved'].includes(entry.publication)) {
     throw new Error('证据记录无效：'+id);
   }
-  answerNumbers.add(answer[1]);
+  sourceIds.add(sourceId);
 }
 
 export function findEvidence(id) {

@@ -40,6 +40,7 @@
     "action": "用此前已核实的联系方式和财务渠道核对付款指示，确认后再处理。",
     "actionEn": "Verify the changed payment instructions with a previously confirmed contact and the finance team before acting.",
     "evidenceIds": [
+      "SCAM-A01",
       "BUYER-E01"
     ],
     "level": "yellow",

@@ -101,12 +101,13 @@ document.querySelector('form').onsubmit = async event => {
     if (hit.businessReview==='pending') add(card,'p',t.pending);
     if (!hit.evidence) add(card, 'p', '暂无核验依据');
     for (const entry of hit.evidenceList ?? []) {
-      const link = add(card, 'a', entry.title);
+      const isArticle = entry.kind === 'article';
+      const link = add(card, 'a', (isArticle ? '查看知乎原帖' : '查看知乎原回答')+' · '+entry.title);
       link.href = entry.url;
       link.target = '_blank';
       link.rel = 'noreferrer';
       add(card,'p',entry.author+' · 编辑于 '+entry.editedOn);
-      add(card,'p',entry.summary);
+      if (!isArticle) add(card,'p',entry.summary);
     }
     const button = add(card, 'button', '反馈误报');
     let receipt;

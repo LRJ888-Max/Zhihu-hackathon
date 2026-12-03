@@ -12,7 +12,7 @@ export function recommend(hits, catalogue=experts) {
     if (!related.length) return [];
     seen.add(profile);
     const entries = related.flatMap(hit=>hit.evidenceList ?? (hit.evidence ? [hit.evidence] : []));
-    const authoredEvidence = new Set(entries.filter(entry=>entry.author===expert.name).map(entry=>entry.url));
+    const authoredEvidence = new Set(entries.filter(entry=>entry.kind!=='article' && entry.author===expert.name).map(entry=>entry.url));
     return [{name:expert.name,url:profile,market:expert.market,marketEn:expert.marketEn,
       evidenceCount:authoredEvidence.size}];
   });
