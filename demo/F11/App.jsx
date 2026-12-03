@@ -215,7 +215,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = locale==='en' ? 'en' : 'zh-CN';
-    document.title = t.title+' · '+t.brand;
+    document.title = t.brand+' · '+t.title;
   }, [locale, t.title, t.brand]);
 
   useEffect(()=>{
@@ -564,7 +564,7 @@ export default function App() {
           <div className="desk-main">
             <section className="desk-intro">
               <div>
-                <h1>{t.title}</h1>
+                <h1>{t.brand}</h1>
                 <p>{t.description}</p>
               </div>
               <TradeGlobe />

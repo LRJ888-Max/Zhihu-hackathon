@@ -1,6 +1,6 @@
-# 看山出海参谋 · QQ 邮箱与 Gmail 接入教程
+# 询岸 · QQ 邮箱与 Gmail 接入教程
 
-打开 [看山出海参谋工作台](https://119.28.180.150/)，在左侧「收件箱」选择邮箱。接入后可以选择来信做询盘体检，并把回复保存到原邮箱草稿箱。最终发送由你在邮箱网页或客户端完成。
+打开 [询岸工作台](https://119.28.180.150/)，在左侧「收件箱」选择邮箱。接入后可以选择来信做询盘体检，并把回复保存到原邮箱草稿箱。最终发送由你在邮箱网页或客户端完成。
 
 | 邮箱入口 | 邮箱地址 | 在工作台填写的凭证 |
 | --- | --- | --- |
@@ -20,7 +20,7 @@
 ## 二、连接个人 Gmail
 
 1. 登录要接入的 [Google 账号](https://myaccount.google.com/)，在「安全性与登录」中开启 **两步验证**。[Google 两步验证指南](https://support.google.com/accounts/answer/185839?hl=zh-Hans)
-2. 打开 [应用专用密码](https://myaccount.google.com/apppasswords)，核对右上角是目标账号。应用名称可填「看山出海参谋」。创建后复制生成的 16 位应用专用密码。[Google 应用专用密码说明](https://support.google.com/accounts/answer/185833?hl=zh-Hans)
+2. 打开 [应用专用密码](https://myaccount.google.com/apppasswords)，核对右上角是目标账号。应用名称可填「询岸」。创建后复制生成的 16 位应用专用密码。[Google 应用专用密码说明](https://support.google.com/accounts/answer/185833?hl=zh-Hans)
 3. 回到工作台，进入「收件箱 → Gmail」。填写完整地址，在「Google 应用专用密码」里粘贴上一步生成的凭证，点击「连接邮箱」。
 4. 出现「已连接」后，确认最近邮件是否正确。列表未更新时点击「刷新收件箱」。
 
