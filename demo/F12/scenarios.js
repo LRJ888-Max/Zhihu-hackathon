@@ -55,7 +55,7 @@ test('草稿守门拒绝错误语言、链接、承诺和价格',()=>{
   }
   assert.equal(allowed(draft({},[],'en',0),'en'),true);
 });
-test('免费邮箱只作为黄色信号，缺少同意不推荐',()=>{
+test('免费邮箱只作为黄色信号，没有关联规则时不展示答主',()=>{
   const signals=domainSignal('buyer@gmail.com');
   assert.equal(grade({付款方式:'T/T'},signals).level,'yellow');
   assert.equal(signals[0].signal,'gmail.com');
@@ -560,7 +560,7 @@ test('34 条规则和至少 30 条唯一回答保持引用关系一致',()=>{
     ['58562569','3137968132','3643572882']);
 });
 
-test('专家计入补充证据，要求同意记录并按知乎主页去重',()=>{
+test('相关答主按知乎公开主页去重且只接受个人主页链接',()=>{
   const first={author:'测试答主',url:'https://www.zhihu.com/en/answer/100001'};
   const second={author:'测试答主',url:'https://www.zhihu.com/en/answer/100002'};
   const other={author:'另一测试答主',url:'https://www.zhihu.com/en/answer/100003'};
@@ -570,12 +570,32 @@ test('专家计入补充证据，要求同意记录并按知乎主页去重',()=
     {id:'PAY-05',evidence:second,evidenceList:[second]}
   ];
   const expert={name:'测试答主',market:'测试市场',url:'https://www.zhihu.com/people/fixture-expert',
-    rules:['PORT-01','PAY-05'],consent:{confirmedOn:'2026-12-01',reference:'fixture-only'}};
-  const results=recommend(hits,[{...expert,consent:null},expert,{...expert,url:expert.url+'/'}]);
+    rules:['PORT-01','PAY-05']};
+  const results=recommend(hits,[{...expert,url:'https://www.zhihu.com/consult/people/123'},expert,{...expert,url:expert.url+'/'}]);
   assert.equal(results.length,1);
   assert.equal(results[0].evidenceCount,2);
   assert.equal(results[0].url,expert.url);
-  assert.equal(Object.hasOwn(results[0],'consent'),false);
+});
+
+test('知乎实时回答只关联核验过的回答 ID',()=>{
+  const known={kind:'answer',contentId:'91',author:'演示答主'};
+  const unverified={kind:'answer',contentId:'92',author:'演示答主'};
+  const article={kind:'article',contentId:'93',author:'演示答主'};
+  const duplicate={kind:'answer',contentId:'90',author:'演示答主'};
+  const hits=[{id:'PAY-01',evidenceList:[{kind:'answer',author:'演示答主',url:'https://www.zhihu.com/en/answer/90'}]}];
+  const live={'PAY-01':{items:[known,unverified,article,duplicate]}};
+  const expert={name:'演示答主',market:'演示市场',url:'https://www.zhihu.com/people/fixture-profile',
+    rules:['PAY-01'],answerIds:['90','91','93']};
+  assert.equal(recommend(hits,[expert],live)[0].evidenceCount,2);
+});
+
+test('账期风险将实际命中条款关联到知乎公开主页',()=>{
+  const unrelated={id:'PAY-02',signal:'payment proof'};
+  const signal='60 days after delivery';
+  const [author]=recommend([unrelated,{id:'PAY-01',signal}]);
+  assert.equal(author.url,'https://www.zhihu.com/people/miketalks');
+  assert.equal(author.riskSignal,signal);
+  assert.deepEqual(recommend([unrelated]),[]);
 });
 
 test('草稿按风险顺序保留至多三个不重复的追问',()=>{

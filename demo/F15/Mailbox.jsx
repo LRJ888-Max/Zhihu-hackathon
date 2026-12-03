@@ -76,7 +76,7 @@ const emptyAccount = {address:'', code:'', imapHost:'', resolvedHost:'', token:'
   processed:[], status:'', autoConnecting:true};
 const draftUrls = {qq:'https://mail.qq.com/', gmail:'https://mail.google.com/mail/#drafts'};
 
-export default function Mailbox({onChoose, onSignOut, onActionStateChange, draftSource, draft, editingDraft, locale}) {
+export default function Mailbox({onChoose, onSignOut, onActionStateChange, onChannelChange, draftSource, draft, editingDraft, locale}) {
   const [channel,setChannel] = useState('qq');
   const [whatsAppOpened,setWhatsAppOpened] = useState(false);
   const [waConnected,setWaConnected] = useState(false);
@@ -91,6 +91,7 @@ export default function Mailbox({onChoose, onSignOut, onActionStateChange, draft
 
   function selectChannel(id) {
     setChannel(id);
+    onChannelChange?.(id);
     if (id==='whatsapp') setWhatsAppOpened(true);
   }
 

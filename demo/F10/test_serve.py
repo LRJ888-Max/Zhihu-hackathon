@@ -141,6 +141,127 @@ class LocalWorkbench(unittest.TestCase):
         self.assertEqual(self.http('/rule-manifest.json')[0],404)
         self.assertEqual(self.http('/F3/payment.json')[0],404)
 
+    def test_zhihu_search_only_sends_rule_keywords_and_returns_official_sources(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        answer = 'https://www.zhihu.com/question/12/answer/34'
+        items = [
+            {'Url': answer+'?utm_source=openapi', 'Title':'首单 <em>账期</em>', 'AuthorName':'答主',
+             'ContentText':'<p>核对到账</p>', 'EditTime':1760000000},
+            {'Url':answer, 'Title':'重复回答'},
+            {'Url':'https://example.invalid/question/12/answer/35', 'Title':'非官方链接'},
+        ]
+        response = {'Code':0, 'Data':{'Items':items}}
+        with (patch.dict(os.environ, {'ZHIHU_ACCESS_SECRET':'fixture-only-key'}),
+              patch('F4.zhihu_search.http.client.HTTPSConnection') as connection):
+            client = connection.return_value
+            upstream = client.getresponse.return_value
+            upstream.status = 200
+            upstream.read.return_value = json.dumps(response).encode()
+            status, body = self.http('/mail-api/zhihu/search', 'POST',
+                                     json.dumps({'ruleId':'PAY-01'}), self.origin)
+            self.assertEqual(status,200)
+            result = json.loads(body)
+            self.assertEqual(result['status'],'ok')
+            self.assertEqual(len(result['items']),1)
+            self.assertEqual(result['items'][0], {
+                'kind':'answer', 'contentId':'34', 'url':answer+'?utm_source=openapi',
+                'title':'首单 账期', 'author':'答主', 'summary':'核对到账', 'editedAt':1760000000,
+            })
+            self.assertNotIn(b'fixture-only-key',body)
+            connection.assert_called_once_with('developer.zhihu.com',timeout=8)
+            method, target = client.request.call_args.args
+            self.assertEqual(method,'GET')
+            self.assertEqual(parse_qs(urlsplit(target).query),{'Query':['外贸 首单 60天账期 风险'],'Count':['5']})
+            self.assertEqual(client.request.call_args.kwargs['headers']['Authorization'],'Bearer fixture-only-key')
+
+    def test_zhihu_search_handles_permissions_and_unavailable_results(self):
+        path = '/mail-api/zhihu/search'
+        payload = json.dumps({'ruleId':'SCAM-02'})
+        with (patch.dict(os.environ, {'ZHIHU_ACCESS_SECRET':''}),
+              patch('F4.zhihu_search.request_search') as upstream):
+            self.assertEqual(self.http(path,'POST',payload,'https://example.invalid')[0],403)
+            self.assertEqual(self.http(path,'POST',json.dumps({'ruleId':'unknown'}),self.origin)[0],400)
+            self.assertEqual(self.http(path,'POST',json.dumps({'ruleId':'PAY-01','query':'private'}),self.origin)[0],400)
+            status, body = self.http(path,'POST',payload,self.origin)
+            self.assertEqual((status,json.loads(body)),(200,{'status':'notConfigured'}))
+            upstream.assert_not_called()
+        with (patch.dict(os.environ, {'ZHIHU_ACCESS_SECRET':'fixture-only-key'}),
+              patch('F4.zhihu_search.request_search',return_value={'Code':30001})):
+            status, body = self.http(path,'POST',payload,self.origin)
+            self.assertEqual((status,json.loads(body)),(429,{'status':'rateLimited'}))
+        with (patch.dict(os.environ, {'ZHIHU_ACCESS_SECRET':'fixture-only-key'}),
+              patch('F4.zhihu_search.request_search',return_value={'Code':0,'Data':{'Items':[]}})):
+            status, body = self.http(path,'POST',payload,self.origin)
+            self.assertEqual(status,200)
+            self.assertEqual(json.loads(body)['items'],[])
+
+    def test_zhihu_answer_routes_only_the_review_and_question_to_zhida(self):
+        path = '/mail-api/zhihu/answer'
+        payload = {'question':'What should I verify?', 'mode':'ask', 'language':'en',
+                   'review':{'付款方式':'Net 60', '风险等级':'yellow'}}
+        with (patch.dict(os.environ, {'ZHIHU_ACCESS_SECRET':'fixture-only-key'}),
+              patch('zhihu.answer.http.client.HTTPSConnection') as connection):
+            client = connection.return_value
+            upstream = client.getresponse.return_value
+            upstream.status = 200
+            upstream.read.return_value = b'{"choices":[{"message":{"content":"Confirm the credit terms."}}]}'
+            self.assertEqual(self.http(path,'POST',json.dumps(payload),'https://example.invalid')[0],403)
+            invalid = {**payload, 'review':{'buyerContact':'private@example.invalid'}}
+            self.assertEqual(self.http(path,'POST',json.dumps(invalid),self.origin)[0],400)
+            connection.assert_not_called()
+            status, body = self.http(path,'POST',json.dumps(payload),self.origin)
+            self.assertEqual((status,json.loads(body)),(200,{'status':'ok','answer':'Confirm the credit terms.'}))
+            self.assertNotIn(b'fixture-only-key',body)
+            method, target, raw, headers = client.request.call_args.args
+            self.assertEqual((method,target),('POST','/v1/chat/completions'))
+            self.assertEqual(headers['Authorization'],'Bearer fixture-only-key')
+            self.assertTrue(headers['X-Request-Timestamp'].isdigit())
+            sent = json.loads(raw)
+            self.assertEqual((sent['model'],sent['stream']),('zhida-fast-1p5',False))
+            self.assertEqual(json.loads(sent['messages'][1]['content']),
+                             {'询盘体检':payload['review'], '问题':payload['question']})
+            for code, returned, reason in ((403,502,'unauthorized'),(429,429,'rateLimited')):
+                with self.subTest(code=code):
+                    upstream.status = code
+                    status, body = self.http(path,'POST',json.dumps(payload),self.origin)
+                    self.assertEqual((status,json.loads(body)),(returned,{'status':reason}))
+
+    def test_zhihu_answer_searches_posts_and_returns_clickable_sources(self):
+        path = '/mail-api/zhihu/answer'
+        payload = {'question':'有什么参考的文章？', 'mode':'ask', 'language':'zh',
+                   'primaryRule':'PAY-01', 'review':{'目的国':'South Africa', '付款方式':'60-day payment terms after delivery',
+                             '贸易术语':'CIF', '风险等级':'red'}}
+        search_result = {'Code':0, 'Data':{'Items':[
+            {'Url':'https://www.zhihu.com/question/100/answer/200', 'Title':'南非外贸客户账期怎么控',
+             'AuthorName':'外贸老兵', 'ContentText':'先查 CIPC 注册信息再谈账期。', 'EditTime':1760000000},
+            {'Url':'https://example.test/answer/200', 'Title':'非知乎链接'},
+        ]}}
+        with (patch.dict(os.environ, {'ZHIHU_ACCESS_SECRET':'fixture-only-key'}),
+              patch('F4.zhihu_search.request_search', return_value=search_result) as search_mock,
+              patch('zhihu.answer.request_answer') as zhida):
+            status, body = self.http(path, 'POST', json.dumps(payload), self.origin)
+            self.assertEqual(status, 200)
+            result = json.loads(body)
+            self.assertEqual(result['kind'], 'search')
+            self.assertEqual(len(result['sources']), 1)
+            self.assertEqual(result['sources'][0]['url'], 'https://www.zhihu.com/question/100/answer/200')
+            search_mock.assert_called_once_with('外贸 首单 60天账期 风险', 'fixture-only-key')
+
+            targeted = {**payload, 'mode':'search', 'question':'帮我找关于 CIPC 的知乎帖子'}
+            self.assertEqual(self.http(path, 'POST', json.dumps(targeted), self.origin)[0], 200)
+            self.assertEqual(search_mock.call_args.args[0], '南非 CIPC 公司查册 企业信息')
+
+            follow_up = {**payload, 'previous':{'question':'CIF 什么时候转移风险？', 'answer':'核对装运港。'}}
+            search_mock.return_value = {'Code':0, 'Data':{'Items':[]}}
+            status, body = self.http(path, 'POST', json.dumps(follow_up), self.origin)
+            self.assertEqual((status,json.loads(body)),(200,{'status':'ok', 'kind':'search',
+                             'query':'CIF Incoterms 2020 装船 风险转移', 'sources':[]}))
+            search_mock.return_value = {'Code':30001}
+            status, body = self.http(path, 'POST', json.dumps(payload), self.origin)
+            self.assertEqual((status,json.loads(body)),(429,{'status':'rateLimited'}))
+            zhida.assert_not_called()
+
     def test_same_origin_routes_model_and_mail(self):
         request = json.dumps({'operation':'extract','text':'Please quote 700 pieces with payment in advance.'})
         with patch('F15.server.run_model',return_value={'status':'ok','output':'fixture'}):

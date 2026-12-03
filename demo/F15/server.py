@@ -31,6 +31,8 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from F13.probe import check_domain
 from F2.model import run_model
+from F4.zhihu_search import SearchUnavailable, search_evidence
+from zhihu.answer import answer_inquiry
 from F15.sessions import MailSessions, SessionExpired, atomic_write
 
 
@@ -758,8 +760,8 @@ class Handler(BaseHTTPRequestHandler):
         if path != WEBHOOK and not self.origin_allowed():
             self.send_error(403)
             return
-        if path not in ('/connect', '/disconnect', '/session', '/list', '/draft', '/model', '/domain',
-                        WEBHOOK, '/whatsapp/list', '/whatsapp/simulate', WA_START, WA_DISCONNECT):
+        if path not in ('/connect', '/disconnect', '/session', '/list', '/draft', '/model', '/domain', '/zhihu/search',
+                        '/zhihu/answer', WEBHOOK, '/whatsapp/list', '/whatsapp/simulate', WA_START, WA_DISCONNECT):
             self.send_error(404)
             return
         try:
@@ -807,6 +809,10 @@ class Handler(BaseHTTPRequestHandler):
                 result = run_model(data)
             elif path == '/domain':
                 result = {'status':check_domain(data.get('domain'))}
+            elif path == '/zhihu/search':
+                result = search_evidence(data)
+            elif path == '/zhihu/answer':
+                result = answer_inquiry(data)
             elif path == '/connect':
                 result = ({'configured': False} if data.get('auto') is True and not self.direct_local()
                           else connect_mailbox(data))
@@ -827,10 +833,18 @@ class Handler(BaseHTTPRequestHandler):
                     except MailAuthError:
                         mail_sessions.revoke(session)
                         raise
+        except SearchUnavailable as exc:
+            status, result = 429 if str(exc) == 'rateLimited' else 502, {'status':str(exc)}
         except Exception as exc:
             status = 400
             if path == '/model':
                 result = {'status':'unavailable'}
+            elif path == '/zhihu/search':
+                status, result = ((400, {'status':'invalidRule'}) if isinstance(exc, ValueError)
+                                  else (500, {'status':'unavailable'}))
+            elif path == '/zhihu/answer':
+                status, result = ((400, {'status':'invalidRequest'}) if isinstance(exc, ValueError)
+                                  else (500, {'status':'unavailable'}))
             elif isinstance(exc, SessionExpired) or (isinstance(exc, MailAuthError) and path != '/connect'):
                 status, result = 401, {'error':'MAIL_SESSION_EXPIRED'}
             elif isinstance(exc, MailAuthError):

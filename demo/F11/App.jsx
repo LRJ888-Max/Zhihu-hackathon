@@ -3,15 +3,19 @@ import Mailbox, {mailChannels} from '../F15/Mailbox.jsx';
 import {prepareInquiry, restorePastedLineBreaks} from '../F1/clean.js';
 import {fieldValues} from '../F2/extract.js';
 import {extractModelDetails, modelRequest, selectModelDrafts} from '../F2/model-client.js';
+import {LiveEvidence, lookupZhihu, ZhihuSourceIcon} from '../F4/LiveEvidence.jsx';
 import {grade} from '../F5/grade.js';
 import {draft, draftQuestions} from '../F6/draft.js';
 import {allowed, draftIssue} from '../F7/guard.js';
 import {inquiryLanguage} from '../F6/language.js';
 import {describeField, interfaceCopy, localTerm} from './locale.js';
+import {useReviewReveal} from './review-reveal.js';
 import {recommend} from '../F8/experts.js';
 import {buyerDomain, checkBusinessDomain, compareBuyerDomains, domainSignal, unreachableSignal} from '../F13/domain.js';
 import {feedbackReasons, readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
 import inquirySamples from '../F12/multilingual-inquiries.json';
+import KanshanAssistant from '../zhihu/KanshanAssistant.jsx';
+import zhihuLogo from '../zhihu/zhihu-logo.png';
 
 const sidebarTabs = ['mail', 'samples', 'domain'];
 
@@ -20,6 +24,11 @@ function useAutosizeTextarea(ref, value) {
     const field = ref.current;
     if (!field) return;
     function resize() {
+      if (getComputedStyle(field).flexGrow==='1') {
+        field.style.removeProperty('height');
+        field.style.removeProperty('overflow-y');
+        return;
+      }
       field.style.overflowY = 'hidden';
       field.style.height = '0px';
       const border = field.offsetHeight - field.clientHeight;
@@ -114,8 +123,11 @@ function EvidenceCard({entry, t, localized}) {
   const title = localized(entry,'title');
   return <div className="mt-2 rounded-md border border-neutral-200 bg-neutral-50 p-2">
     <p className="text-xs text-neutral-600">{entry.author}</p>
-    <p className="mt-1">{title}</p>
-    {!isArticle && <p className="mt-1 text-xs text-neutral-700">{localized(entry,'summary')}</p>}
+    <p className="mt-1 flex items-start gap-1.5">
+      <ZhihuSourceIcon />
+      <span className="min-w-0 break-words">{title}</span>
+    </p>
+    {!isArticle && <p className="mt-1 line-clamp-4 break-words text-xs text-neutral-700">{localized(entry,'summary')}</p>}
     <a className="mt-1 inline-flex min-h-11 items-center underline" href={entry.url} target="_blank" rel="noreferrer"
       aria-label={(isArticle ? t.openZhihuArticle : t.openZhihuAnswer)+' · '+title}>
       {isArticle ? t.openZhihuArticle : t.openZhihuAnswer} ↗
@@ -155,16 +167,19 @@ function focusResult(id) {
   card.dataset.flash = 'true';
 }
 
-function OrderField({name, detail, locale, t, highlight}) {
-  const label = localTerm(name,locale);
-  const value = name==='数量' && detail.value!==null
+function fieldDisplayValue(name, detail, locale, t) {
+  return name==='数量' && detail.value!==null
     ? new Intl.NumberFormat(locale).format(BigInt(detail.value))
     : describeField(name,detail,locale,t);
-  const displayValue = highlight && detail.status!=='missing' ? <span className="desk-term-highlight">{value}</span> : value;
+}
+
+function OrderField({name, detail, locale, t, highlight, value, ready}) {
+  const label = localTerm(name,locale);
+  const displayValue = value && highlight && detail.status!=='missing' ? <span className="desk-term-highlight">{value}</span> : value;
   return <div>
     <dt>{label}</dt>
     <dd data-missing={detail.status==='missing'}>
-      {detail.quotes?.length>0 ? <details className="desk-source-quote">
+      {ready && detail.quotes?.length>0 ? <details className="desk-source-quote">
         <summary aria-label={t.sourceQuote+' · '+label+' '+value}>{displayValue}</summary>
         {detail.quotes.map((quote,index)=><blockquote key={index}>{quote}</blockquote>)}
       </details> : displayValue}
@@ -178,6 +193,7 @@ export default function App() {
   const [inquiry, setInquiry] = useState('');
   const [sidebarTab, setSidebarTab] = useState('mail');
   const [mailSource, setMailSource] = useState(null);
+  const [activeChannel, setActiveChannel] = useState('qq');
   const [intakeSource, setIntakeSource] = useState('manual');
   const [feedbackCount, setFeedbackCount] = useState(localFeedbackCount);
   const [mailDraftAction, setMailDraftAction] = useState(null);
@@ -198,7 +214,6 @@ export default function App() {
   const [saved, setSaved] = useState([]);
   const input = useRef(null);
   const draftInput = useRef(null);
-  const results = useRef(null);
   const clearInboxSource = useCallback((provider, source)=>{
     if (mailSource?.provider !== provider || (source && mailSource.source !== source)) return;
     setInquiry('');
@@ -255,10 +270,10 @@ export default function App() {
       }
       const fields = fieldValues(extraction.details);
       const risk = grade(fields,modelInput.signals,modelInput.text,modelInput.domainComparison);
-      apply({details:extraction.details, fields, ...risk, modelStatus:'modelReady'});
+      apply({details:extraction.details, fields, ...risk, modelStatus:'modelReady', draftPending:extraction.attempts===1});
       if (extraction.attempts===1) {
         const modelDrafts = await selectModelDrafts(fields,risk.hits,modelInput.language,request,extraction.details).catch(()=>({}));
-        apply({modelDrafts, modelDraftHits:risk.hits});
+        apply({modelDrafts, modelDraftHits:risk.hits, draftPending:false});
       }
     }
     enrich();
@@ -301,7 +316,7 @@ export default function App() {
   const completeness = analysis && t[analysis.completeness >= 4 ? 'complete' : analysis.completeness >= 2 ? 'partial' : 'incomplete'];
   const confirmations = analysis && (locale==='en' ? analysis.needsConfirmationEn : analysis.needsConfirmation);
   const localized = (record,key) => locale==='en' ? record[key+'En'] ?? record[key] : record[key];
-  const experts = analysis ? recommend(analysis.hits) : [];
+  const experts = analysis ? recommend(analysis.hits,undefined,analysis.zhihuSearches) : [];
   const recommendation = analysis && nextStep(analysis,confirmations,t,locale,localized);
   const primaryHit = analysis?.hits[0];
   const riskCount = analysis?.hits.length;
@@ -330,6 +345,19 @@ export default function App() {
   const gmailDraft = mailAction?.provider === 'gmail';
   const customDraft = mailAction?.provider === 'custom';
   const buyerName = analysis?.buyerContact?.name || analysis?.buyerPhone?.name;
+  const buyerFields = [
+    [t.buyerSender,buyerName], [t.buyerEmail,analysis?.buyerContact?.email], [t.buyerPhone,analysis?.buyerPhone?.phone]
+  ].filter(([,value])=>value);
+  const nextAdvice = analysis && (primaryHit || !confirmations.length ? recommendation.title : t.confirmPaymentAdvice);
+  const readyRisk = analysis && analysis.domainStatus!=='checking';
+  const {step, visible:[shownFields,[shownLevel,shownHeadline,shownQuote,shownAdvice,...shownSignals],[shownDraft]]} = useReviewReveal(analysis?.id, [
+    [...fields.map(([name,detail])=>fieldDisplayValue(name,detail,locale,t)), ...buyerFields.map(([,value])=>value)],
+    readyRisk ? [t[analysis.level+'Eyebrow'], riskHeadline, riskQuote || '', nextAdvice, ...analysis.hits.map(hit=>hit.signal)] : null,
+    analysis && !analysis.draftPending ? [draftText ?? t.blocked] : null,
+  ]);
+  const fieldsReady = step>0;
+  const risksReady = step>1;
+  const draftReady = step>2;
   const shownQuestions = draftText ? draftQuestions(analysis.fields,analysis.hits,lang,analysis.details)
     .filter(question=>draftText.split(/\n+/).some(line=>line.trim()===question.text)) : [];
 
@@ -364,6 +392,15 @@ export default function App() {
     setMessage('');
   }
 
+  async function searchZhihu(ruleId) {
+    const update = result=>setAnalysis(previous=>previous?.id===reviewId
+      ? {...previous, zhihuSearches:{...previous.zhihuSearches,[ruleId]:result}}
+      : previous);
+    update({status:'loading'});
+    const result = await lookupZhihu(ruleId).catch(()=>({status:'unavailable'}));
+    update(result);
+  }
+
   function loadCase(item) {
     setKnownBuyerDomain('');
     edit(locale==='zh' && item.zh ? item.zh : item.text,'sample');
@@ -383,7 +420,7 @@ export default function App() {
 
   function analyze(event) {
     event.preventDefault();
-    if (reviewing || analysis) return;
+    if (reviewing) return;
     const text = restorePastedLineBreaks(inquiry);
     if (text !== inquiry) setInquiry(text);
     analyzeText(text,knownBuyerDomain,mailSource);
@@ -413,10 +450,7 @@ export default function App() {
     setFeedbackDraft(null);
     setValidation('');
     setMessage('');
-    if (matchMedia('(width < 768px)').matches) {
-      results.current.focus({preventScroll:true});
-      results.current.scrollIntoView({block:'start'});
-    }
+    if (source || matchMedia('(width < 768px)').matches) focusResult('parsed-status');
   }
 
   function chooseMail(item) {
@@ -424,7 +458,6 @@ export default function App() {
     edit(item.body);
     setMailSource(item);
     analyzeText(item.body,'',item);
-    if (matchMedia('(min-width: 768px)').matches) focusResult('review-results');
   }
 
   async function copy(text) {
@@ -496,8 +529,9 @@ export default function App() {
             </div>
             <span id="desk-domain-set" hidden>{t.domainSet}</span>
             <div id="desk-panel-mail" role="tabpanel" aria-labelledby="desk-tab-mail" hidden={sidebarTab !== 'mail'} className="desk-sidebar-panel">
-              <Mailbox onChoose={chooseMail} onSignOut={clearInboxSource} onActionStateChange={setMailDraftAction} draftSource={analysis?.source}
-                draft={draftText} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
+              <Mailbox onChoose={chooseMail} onSignOut={clearInboxSource} onActionStateChange={setMailDraftAction}
+                onChannelChange={setActiveChannel} draftSource={analysis?.source}
+                draft={draftReady ? draftText : null} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
             </div>
             <section id="desk-panel-samples" role="tabpanel" aria-labelledby="desk-tab-samples"
               hidden={sidebarTab !== 'samples'} className="desk-sidebar-panel desk-library">
@@ -564,79 +598,108 @@ export default function App() {
           <div className="desk-main">
             <section className="desk-intro">
               <div>
-                <h1>{t.brand}</h1>
+                <h1 className="desk-brand-lockup">
+                  <span>{t.brand}</span>
+                  <span className="desk-brand-times" aria-hidden="true">×</span>
+                  <img src={zhihuLogo} alt={t.zhihuBrand} className="desk-brand-zhihu" />
+                </h1>
                 <p>{t.description}</p>
               </div>
               <TradeGlobe />
             </section>
-            <form className={frame+' desk-intake'} onSubmit={analyze}>
-              <div className="desk-intake-heading">
-                <label htmlFor="inquiry">{t.inquiry}</label>
-                {inquiry && <span>{t.source} · {sourceLabel}</span>}
-              </div>
-              <textarea id="inquiry" ref={input} rows={5} maxLength={5000} value={inquiry}
-                onChange={event=>edit(event.target.value)} placeholder={t.placeholder}
-                aria-invalid={Boolean(validation)} aria-describedby={validation ? 'inquiry-error' : undefined}
-                className="desk-input desk-inquiry desk-autosize desk-thin-scroll" />
-              <div className="desk-actions">
-                <button className={button+' desk-primary'} type="submit" disabled={reviewing}>{reviewing ? t.reviewing : t.run}</button>
-                <button className={textButton} type="button" onClick={()=>loadCase(example)}>{t.load}</button>
-                <span className="desk-counter">{inquiry.length} / 5000</span>
-              </div>
-              {validation && <p id="inquiry-error" role="alert" className="desk-intake-error">{t[validation]}</p>}
-            </form>
+            <div className="desk-intake-grid">
+              <form className={frame+' desk-intake'} onSubmit={analyze}>
+                <div className="desk-intake-heading">
+                  <label htmlFor="inquiry">{t.inquiry}</label>
+                  {inquiry && <span>{t.source} · {sourceLabel}</span>}
+                </div>
+                <textarea id="inquiry" ref={input} rows={5} maxLength={5000} value={inquiry}
+                  onChange={event=>edit(event.target.value)} placeholder={t.placeholder}
+                  aria-invalid={Boolean(validation)} aria-describedby={validation ? 'inquiry-error' : undefined}
+                  className="desk-input desk-inquiry desk-autosize desk-thin-scroll" />
+                <div className="desk-actions">
+                  <button className={button+' desk-primary'} type="submit" disabled={reviewing}>{reviewing ? t.reviewing : t.run}</button>
+                  <button className={textButton} type="button" onClick={()=>loadCase(example)}>{t.load}</button>
+                  <span className="desk-counter">{inquiry.length} / 5000</span>
+                </div>
+                {validation && <p id="inquiry-error" role="alert" className="desk-intake-error">{t[validation]}</p>}
+              </form>
 
-            <section id="review-results" ref={results} tabIndex={-1} aria-label={t.results} className="desk-results">
+              <section className={frame+' desk-result desk-parsed'} aria-labelledby="parsed-status">
+                <div className="desk-result-heading"><h2 id="parsed-status" tabIndex={-1}>{t.parsed}</h2>{analysis && <span title={t.model}>{t.fromInquiry}</span>}</div>
+                <div className="desk-result-body">
+                  {!analysis && (review
+                    ? <p role={reviewing ? 'status' : 'alert'} className="desk-review-status" data-state={reviewing ? 'loading' : 'error'}>{t[review.modelStatus]}</p>
+                    : <p className="mt-2 text-sm text-neutral-500">{t.parsedEmpty}</p>)}
+                  {analysis && <dl className="desk-fields" aria-busy={!fieldsReady}>
+                    {fields.map(([name,detail],index)=><OrderField key={name} name={name} detail={detail} locale={locale} t={t}
+                      value={shownFields[index]} ready={fieldsReady} highlight={name==='付款方式' && paymentConcern} />)}
+                  </dl>}
+                  {buyerFields.length>0 && <section className="desk-buyer" aria-labelledby="buyer-contact-heading">
+                    <h3 id="buyer-contact-heading" className="text-sm font-semibold">{t.buyerInformation}</h3>
+                    <dl className="desk-buyer-fields" aria-busy={!fieldsReady}>
+                      {buyerFields.map(([label],index)=><div key={label}>
+                        <dt className="text-neutral-500">{label}</dt>
+                        <dd className="break-words">{shownFields[fields.length+index]}</dd>
+                      </div>)}
+                    </dl>
+                  </section>}
+                </div>
+              </section>
+            </div>
+
+            <section id="review-results" aria-label={t.results} className="desk-results">
               <div className="desk-results-heading">
                 <h2>{t.results}</h2>
-                <button className={button} disabled={!analysis} onClick={()=>copy([
+                <button className={button} disabled={!risksReady} onClick={()=>copy([
                   recommendation.title, t[analysis.level], completeness+' · '+analysis.completeness+'/5',
                   ...fields.map(([name,detail])=>localTerm(name,locale)+': '+describeField(name,detail,locale,t)),
                   ...confirmations, ...analysis.hits.map(hit=>hit.signal+': '+localized(hit,'reason'))
                 ].join('\n'))}>{t.summary}</button>
               </div>
-              {review && !analysis && <p role={reviewing ? 'status' : 'alert'} className="desk-review-status" data-state={reviewing ? 'loading' : 'error'}>{t[review.modelStatus]}</p>}
               <div className="desk-results-grid" data-ready={Boolean(analysis)}>
-                <article className="desk-result desk-risk">
+                <article className={frame+' desk-result desk-risk'}>
                   <div className="desk-result-heading">
                     <h3 id="risk-status" tabIndex={-1}>{t.risk}</h3>
-                    {analysis && <span>{riskCountLabel}</span>}
+                    {risksReady && <span>{riskCountLabel}</span>}
                   </div>
                   <div className="desk-result-body">
-                    {!analysis && <p className="text-sm text-neutral-500">{t.riskEmpty}</p>}
-                    {analysis && <>
-                      <div className="desk-risk-state" data-level={analysis.level}>
-                        <p>{t[analysis.level+'Eyebrow']}</p>
-                        <strong>{riskHeadline}</strong>
+                    {!shownLevel && <p className="text-sm text-neutral-500">{reviewing || analysis ? t.riskQueued : t.riskEmpty}</p>}
+                    {shownLevel && <>
+                      <div className="desk-risk-state" data-level={analysis.level} aria-busy={!risksReady}>
+                        <p>{shownLevel}</p>
+                        <strong>{shownHeadline}</strong>
                       </div>
-                      {riskQuote && <section className="desk-risk-section">
-                        <h4>{t.originalEvidence}</h4>
-                        <blockquote>{riskQuote}</blockquote>
-                      </section>}
-                      <section className="desk-risk-section">
-                        <h4>{t.nextStep}</h4>
-                        <p>{primaryHit || !confirmations.length ? recommendation.title : t.confirmPaymentAdvice}</p>
-                        <details className="desk-recommendation">
-                          <summary>{t.reviewDetails}</summary>
-                          <p className="mt-2 text-neutral-600">{recommendation.reason}</p>
-                          <div className="desk-completeness">
-                            <span aria-hidden="true" className="desk-completeness-meter">
-                              {Array.from({length:5},(_,index)=><i key={index} data-filled={index<analysis.completeness} />)}
-                            </span>
-                            <span>{completeness} · {analysis.completeness}/5</span>
-                          </div>
-                          <button className={button+' mt-2'} onClick={()=>focusResult(recommendation.target)}>
-                            {recommendation.target==='reply-draft' ? t.checkDraft : t.checkRisk}
-                          </button>
-                        </details>
-                      </section>
-                      {analysis.domain && analysis.domainStatus !== 'unreachable' && <p className="mt-2 text-xs text-neutral-600" role="status">
+                      {(shownQuote || shownAdvice) && <div className="desk-risk-summary" data-has-quote={Boolean(shownQuote)}>
+                        {shownQuote && <section className="desk-risk-section">
+                          <h4>{t.originalEvidence}</h4>
+                          <blockquote>{shownQuote}</blockquote>
+                        </section>}
+                        <section className="desk-risk-section">
+                          <h4>{t.nextStep}</h4>
+                          <p>{shownAdvice}</p>
+                          {risksReady && <details className="desk-recommendation">
+                            <summary>{t.reviewDetails}</summary>
+                            <p className="mt-2 text-neutral-600">{recommendation.reason}</p>
+                            <div className="desk-completeness">
+                              <span aria-hidden="true" className="desk-completeness-meter">
+                                {Array.from({length:5},(_,index)=><i key={index} data-filled={index<analysis.completeness} />)}
+                              </span>
+                              <span>{completeness} · {analysis.completeness}/5</span>
+                            </div>
+                            <button className={button+' mt-2'} onClick={()=>focusResult(recommendation.target)}>
+                              {recommendation.target==='reply-draft' ? t.checkDraft : t.checkRisk}
+                            </button>
+                          </details>}
+                        </section>
+                      </div>}
+                      {risksReady && analysis.domain && analysis.domainStatus !== 'unreachable' && <p className="mt-2 text-xs text-neutral-600" role="status">
                         {t[analysis.domainStatus]} · {analysis.domain}
                       </p>}
-                      {confirmations.slice(primaryHit ? 0 : 1).map(note=><p key={note} className="mt-2 text-sm text-amber-800">{note}</p>)}
-                      {analysis.hits.map((hit,index) => <details key={reviewId+':'+hit.id} className="desk-risk-hit" open={index===0}>
-                        <summary id={index===0 ? 'first-risk' : undefined} className="cursor-pointer">
-                          <strong className="ml-1 break-words">{hit.signal}</strong>{' '}
+                      {risksReady && confirmations.slice(primaryHit ? 0 : 1).map(note=><p key={note} className="mt-2 text-sm text-amber-800">{note}</p>)}
+                      {analysis.hits.map((hit,index) => shownSignals[index] && <details key={reviewId+':'+hit.id} className="desk-risk-hit" inert={!risksReady}>
+                        <summary id={index===0 ? 'first-risk' : undefined}>
+                          <strong>{shownSignals[index]}</strong>
                           <span className="desk-risk-tag" data-level={hit.level}>{t[hit.level+'Tag']}</span>
                         </summary>
                         {hit.context && <p className="mt-1 text-xs text-neutral-600">{t.context}: {hit.context}</p>}
@@ -657,6 +720,8 @@ export default function App() {
                             <EvidenceCard key={entry.url} entry={entry} t={t} localized={localized} />
                           )}
                         </details>}
+                        <LiveEvidence hit={hit} result={analysis.zhihuSearches?.[hit.id]}
+                          search={()=>searchZhihu(hit.id)} t={t} locale={locale} />
                         {receipts[hit.id] ? <div className="mt-2 flex flex-wrap items-center gap-2">
                           <p className="text-xs text-neutral-600">{t[receipts[hit.id].reason]}</p>
                           <button className={button} onClick={()=>removeFeedback(hit.id)}>{t.undo}</button>
@@ -682,52 +747,33 @@ export default function App() {
                           </form>}
                         </>}
                       </details>)}
-                      {experts.map(expert=><div key={expert.url} className="mt-3 rounded-lg border border-neutral-200 p-3 text-sm">
-                        <p className="font-medium">{expert.name}</p>
-                        <p className="mt-1 text-neutral-600">{localized(expert,'market')}</p>
-                        <p className="mt-1 text-xs text-neutral-500">{locale==='en' ? 'Related answers: '+expert.evidenceCount : '本次关联回答 '+expert.evidenceCount+' 条'}</p>
-                        <a href={expert.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center underline">{locale==='en' ? 'Open expert profile' : '向 TA 提问'}</a>
-                      </div>)}
+                      {risksReady && experts.length>0 && <section aria-labelledby="related-zhihu-authors" className="desk-risk-section border-t border-neutral-200 pt-3">
+                        <h4 id="related-zhihu-authors">{t.relatedZhihuAuthors}</h4>
+                        <ul className="mt-2 grid gap-2">
+                          {experts.map(expert=><li key={expert.url} className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 pt-3">
+                            <p className="flex items-center gap-1.5 text-sm font-semibold text-neutral-900"><ZhihuSourceIcon />{expert.name}</p>
+                            <p className="mt-1 text-sm leading-relaxed">{t.zhihuAuthorContext.replace(/\{(signal|topic)\}/g,
+                              (_,key)=>key==='signal' ? expert.riskSignal : localized(expert,'market'))}</p>
+                            {expert.evidenceCount>0 && <p className="mt-1 text-xs text-neutral-500">{t.relatedZhihuAnswerCount.replace('{n}',expert.evidenceCount)}</p>}
+                            <a href={expert.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-medium text-neutral-900 underline underline-offset-4">{t.openZhihuProfile} ↗</a>
+                          </li>)}
+                        </ul>
+                      </section>}
                     </>}
                   </div>
                 </article>
-                <article className="desk-result desk-parsed">
-                  <div className="desk-result-heading"><h3>{t.parsed}</h3>{analysis && <span title={t.model}>{t.fromInquiry}</span>}</div>
-                  <div className="desk-result-body">
-                    {!analysis && <p className="mt-2 text-sm text-neutral-500">{t.parsedEmpty}</p>}
-                    {analysis && <dl className="desk-fields">
-                      {fields.map(([name,detail])=><OrderField key={name} name={name} detail={detail} locale={locale} t={t}
-                        highlight={name==='付款方式' && paymentConcern} />)}
-                    </dl>}
-                    {(analysis?.buyerContact || analysis?.buyerPhone) && <section className="desk-buyer" aria-labelledby="buyer-contact-heading">
-                      <h4 id="buyer-contact-heading" className="text-sm font-semibold">{t.buyerInformation}</h4>
-                      <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm">
-                        {buyerName && <>
-                          <dt className="text-neutral-500">{t.buyerSender}</dt>
-                          <dd className="break-words">{buyerName}</dd>
-                        </>}
-                        {analysis.buyerContact?.email && <>
-                          <dt className="text-neutral-500">{t.buyerEmail}</dt>
-                          <dd className="break-all">{analysis.buyerContact.email}</dd>
-                        </>}
-                        {analysis.buyerPhone && <>
-                          <dt className="text-neutral-500">{t.buyerPhone}</dt>
-                          <dd className="break-all">{analysis.buyerPhone.phone}</dd>
-                        </>}
-                      </dl>
-                    </section>}
-                  </div>
-                </article>
-                <article className="desk-result desk-draft">
+                <article className={frame+' desk-result desk-draft'}>
                   <div className="desk-result-heading">
                     <h3 id="reply-draft" tabIndex={-1}>{t.draft}</h3>
-                    <select aria-label={t.draftLang} value={lang} onChange={event=>setLang(event.target.value)} disabled={!analysis || editingDraft} className="desk-draft-language">
+                    <select aria-label={t.draftLang} value={lang} onChange={event=>setLang(event.target.value)} disabled={!draftReady || editingDraft} className="desk-draft-language">
                       <option value="en">English</option><option value="zh">中文</option>
                       <option value="es">Español</option><option value="fr">Français</option><option value="pt">Português</option>
                     </select>
                   </div>
                   <div className="desk-result-body">
-                    {!analysis && <p className="text-sm text-neutral-500">{t.draftEmpty}</p>}
+                    {!editingDraft && (shownDraft ? <div className="desk-draft-sheet" aria-busy={!draftReady}>
+                      <p lang={lang==='zh' ? 'zh-CN' : lang}>{shownDraft}</p>
+                    </div> : <p className="text-sm text-neutral-500">{reviewing || analysis ? t.draftQueued : t.draftEmpty}</p>)}
                     {analysis && editingDraft && <>
                       <label className="mt-3 grid gap-1 text-sm">
                         {t.draftInput}
@@ -742,17 +788,15 @@ export default function App() {
                         <button className={button} onClick={()=>{setDraftBuffer(null);setDraftError(null);}}>{t.cancelDraft}</button>
                       </div>
                     </>}
-                    {analysis && !editingDraft && <>
-                      <div className="desk-draft-sheet">
-                        <p lang={lang==='zh' ? 'zh-CN' : lang}>{draftText ?? t.blocked}</p>
-                      </div>
+                    {draftReady && !editingDraft && <>
                       <div className="desk-draft-actions">
                         {mailAction && draftText && !mailAction.saved && !mailAction.unconfirmed &&
                           <button className={button+' desk-primary'} disabled={!mailAction.canWrite} onClick={mailAction.writeDraft}>
                             {mailAction.busy ? t.savingMailDraft : customDraft ? t.fillCustomMailDraft : gmailDraft ? t.fillGmailDraft : t.fillMailDraft}
                           </button>}
                         {draftText && analysis.buyerPhone?.whatsapp &&
-                          (analysis.source?.provider !== 'whatsapp' || analysis.source.whatsapp) &&
+                          (analysis.source?.provider === 'whatsapp' ? Boolean(analysis.source.whatsapp)
+                            : !analysis.source && activeChannel === 'whatsapp') &&
                           <a className={button+' desk-primary'} target="_blank" rel="noreferrer"
                             href={'https://wa.me/'+analysis.buyerPhone.whatsapp+'?text='+encodeURIComponent(draftText)}>{t.openWhatsApp}</a>}
                         {mailAction?.draftUrl && (mailAction.saved || mailAction.unconfirmed) &&
@@ -776,14 +820,14 @@ export default function App() {
                         </ul>
                       </details>}
                     </>}
-                    {analysis && mailAction && (mailAction.saved || mailAction.unconfirmed) &&
+                    {draftReady && mailAction && (mailAction.saved || mailAction.unconfirmed) &&
                       <div className={'mt-3 grid justify-items-start gap-2 rounded-md p-3 text-sm '+
                         (mailAction.saved ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900')}>
                         <p role="status">{mailAction.saved
                           ? (customDraft && !mailAction.draftUrl ? t.customDraftSavedInClient : t.mailDraftSaved)
                           : t.mailDraftUnconfirmed}</p>
                       </div>}
-                    {draftText && <p className="desk-draft-origin">{editedDraft ? t.draftManual : modelDraft ? t.draftModel : t.draftTemplate}</p>}
+                    {draftReady && draftText && <p className="desk-draft-origin">{editedDraft ? t.draftManual : modelDraft ? t.draftModel : t.draftTemplate}</p>}
                   </div>
                 </article>
               </div>
@@ -797,6 +841,12 @@ export default function App() {
           </div>
         </div>
       </div>
+      <KanshanAssistant key={analysis?.id} analysis={analysis} locale={locale} draftLang={lang}
+        riskLabel={analysis && t[analysis.level]} onDraft={!draftReady || editingDraft ? null : text=>{
+          setDraftBuffer(text);
+          setDraftError(null);
+          setMessage('');
+        }} />
     </main>
   );
 }

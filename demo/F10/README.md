@@ -5,10 +5,10 @@
 按 [项目首页](../README.md) 安装依赖，从服务器的 `demo/` 目录启动：
 
 ```bash
-python -X utf8 -m F10.serve --host 0.0.0.0 --port 8791 --build
+python -X utf8 -m F10.serve --host 127.0.0.1 --port 8791 --build
 ```
 
-服务器 `demo/.env` 只放 `DEEPSEEK_API_KEY`。访客在网页上登录自己的邮箱。个人邮箱地址、授权码和密码请留在本机开发配置。也可从进程环境设置 `KANSHAN_HOST`、`KANSHAN_PORT`。本机默认监听 `127.0.0.1:8766`。
+在服务器运行环境或 `demo/.env` 配置 `DEEPSEEK_API_KEY`。如需启用知乎站内搜索和直答，另配置 `ZHIHU_ACCESS_SECRET`。访客在网页上登录自己的邮箱。监听地址和端口也可通过 `KANSHAN_HOST`、`KANSHAN_PORT` 设置，本机默认监听 `127.0.0.1:8766`。
 
 开放访客使用前，通过 Nginx 配置 HTTPS。反向代理与 Python 同机时，将 Python 的 `--host` 设为 `127.0.0.1`，外部访问只走 443。以下配置中的域名和证书路径需换成服务器自己的值。
 
@@ -34,6 +34,8 @@ server {
 上例保留浏览器访问的 `Host`，同源校验可直接使用该值。若可信反代必须改写 `Host`，由它覆盖 `X-Forwarded-Host`，并对 Python 设置 `KANSHAN_TRUST_PROXY=1`，仅从环回代理信任该头。可用 `KANSHAN_ALLOWED_ORIGINS=https://kanshan.example.com` 将浏览器来源限制在显式名单，多个来源用逗号分隔。
 
 邮箱会话和 WhatsApp 凭据分别在 `F15/.mail-vault/`、`F15/.whatsapp-auth/`。保持目录由服务账号私有，保留目录才能在进程重启后恢复会话。每份目录由一个工作台进程使用。公网扫码服务一次支持一个设备，详见 [F15 收件与草稿箱](../F15/README.md)。
+
+更新前后端代码后，先构建 F11，再重启承载 F10 的服务。通过公开域名的 `/health` 核对服务与模型配置，使用虚构询盘验证「问问看山」是否返回知乎原帖。
 
 ## DeepSeek 云端模型
 
