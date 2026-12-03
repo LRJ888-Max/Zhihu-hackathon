@@ -555,6 +555,10 @@ export default function App() {
                   <option value="zh" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option>
                 </select>
               </label>
+              <a href="/assets/mailbox-setup.html" target="_blank" rel="noopener"
+                className="desk-text-button inline-flex min-h-11 items-center gap-1 text-xs font-medium underline underline-offset-2">
+                {t.mailSetupGuide} <span aria-hidden="true">↗</span>
+              </a>
             </div>
           </aside>
           <div className="desk-main">

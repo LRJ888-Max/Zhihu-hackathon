@@ -1,5 +1,7 @@
 # F15 收件与草稿箱
 
+用户可点工作台左侧栏底部的「邮箱接入教程」，查看 QQ 邮箱、Gmail 和草稿箱操作。网站教程在 F11 构建时从 [Markdown 原稿](./mailbox-setup.md)生成。
+
 在[本机工作台](../F10/README.md)的「收件箱」切换 QQ 邮箱、Gmail、其他/企业和 WhatsApp。四个通道分别显示在线状态，切换时已连接的通道继续同步。三个邮箱通道使用 IMAPS 993。QQ 需启用 IMAP 并使用客户端授权码。Gmail 支持 @gmail.com 与 @googlemail.com，需开启 Google 两步验证，生成 16 位应用专用密码，并确认本机可访问 imap.gmail.com:993。
 
 「其他/企业」支持自动识别 163、126、yeah.net、Foxmail、新浪、搜狐、阿里云个人邮箱、Yahoo、iCloud 和 Zoho 的常见域名。企业或自建邮箱填写提供商给出的公网 IMAP 域名，例如 `imap.exmail.qq.com` 或 `imap.qiye.aliyun.com:993`，并输入授权码或邮箱密码。微软个人 Outlook/Hotmail 需要现代认证，该入口使用 IMAP 登录凭证。

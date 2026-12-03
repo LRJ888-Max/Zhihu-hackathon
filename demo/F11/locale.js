@@ -50,6 +50,7 @@ const messages = {
   load: ["填入示例", "Load sample"],
   sources: ["信源与核查", "Inquiry sources and checks"],
   mailTab: ["收件箱", "Inbox"],
+  mailSetupGuide: ["邮箱接入教程", "Mailbox setup guide"],
   samplesTab: ["示例询盘", "Samples"],
   domainTab: ["域名核查", "Domain"],
   domainSet: ["已设置基准域名", "Reference domain set"],
