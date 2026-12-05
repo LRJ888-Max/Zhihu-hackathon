@@ -11,6 +11,19 @@ async function requestTool(tool, data, signal) {
   return result;
 }
 
+const optionCache = new Map();
+
+export function preloadTeamOptions() {
+  for (const tool of ['promotion','quote']) {
+    if (!optionCache.has(tool) || Date.now()-optionCache.get(tool).started > 60000) {
+      const pending = requestTool(tool,{action:'options'},AbortSignal.timeout(12000));
+      const entry = {pending,started:Date.now()};
+      optionCache.set(tool,entry);
+      pending.catch(()=>{if (optionCache.get(tool)===entry) optionCache.delete(tool);});
+    }
+  }
+}
+
 function useTool(tool) {
   const active = useRef(null);
   const [busy,setBusy] = useState(false);
@@ -38,10 +51,11 @@ function useTool(tool) {
 function useOptions(tool) {
   const [options,setOptions] = useState(undefined);
   useEffect(()=>{
-    const controller = new AbortController();
-    requestTool(tool,{action:'options'},AbortSignal.any([controller.signal,AbortSignal.timeout(12000)]))
-      .then(setOptions).catch(()=>{if (!controller.signal.aborted) setOptions(null);});
-    return ()=>controller.abort();
+    let active = true;
+    preloadTeamOptions();
+    optionCache.get(tool).pending.then(result=>{if (active) setOptions(result);})
+      .catch(()=>{if (active) setOptions(null);});
+    return ()=>{active = false;};
   },[tool]);
   return options;
 }

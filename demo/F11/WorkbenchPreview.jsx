@@ -248,6 +248,12 @@ export default function WorkbenchPreview() {
   const suggested = record && matchInquiry(record.cases,resolvedIntake);
 
   useEffect(()=>{
+    let cancelled = false;
+    import('./TeamTools.jsx').then(module=>{if (!cancelled) module.preloadTeamOptions();}).catch(()=>{});
+    return ()=>{cancelled = true;};
+  },[]);
+
+  useEffect(()=>{
     if (!mailSource) return;
     let current = true;
     identifyMessage(mailSource).then(origin=>{
