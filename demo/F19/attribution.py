@@ -27,6 +27,7 @@ COUPON_PREFIX = "XA"
 _CONTENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 # 优惠码：XA-XXXXXX，大小写和中间的连字符/空格都放宽，核对时再规范化。
 COUPON_RE = re.compile(r"(?<![A-Za-z0-9])XA[-\s]?([0-9A-Za-z]{6})(?![A-Za-z0-9])", re.IGNORECASE)
+_SOURCE_RE = re.compile(rf"({'|'.join(CHANNEL_PREFIX.values())})([0-9A-Za-z]{{{CODE_LEN}}})", re.IGNORECASE)
 _URL_RE = re.compile(r"https?://[^\s<>\"'，。；）)]+", re.IGNORECASE)
 _TRACKING_KEYS = {"utm_source", "utm_medium", "utm_campaign", "src"}
 _MAX_TEXT = 20000  # 只看前 2 万字，防止超长消息拖慢
@@ -173,6 +174,14 @@ def attribute_lead(message_text: str, known_codes: dict, landing_url: str | None
         from_url(str(landing_url), "落地页链接")
     for url in _URL_RE.findall(text):
         from_url(url, "消息里的链接")
+    # The workbench also lets an operator paste just the source code shown beside a link.
+    source_match = _SOURCE_RE.fullmatch(text.strip())
+    if source_match:
+        body = _normalize_body(source_match[2])
+        if body:
+            code = source_match[1].upper() + body
+            if code in known_codes:
+                hits.append(("link", code, known_codes[code]))
     for match in COUPON_RE.finditer(text):
         body = _normalize_body(match.group(1))
         code = f"{COUPON_PREFIX}-{body}" if body else None
@@ -195,7 +204,7 @@ def attribute_lead(message_text: str, known_codes: dict, landing_url: str | None
             "method": method,
             "confidence": "high",
             "code": code,
-            "reason": "专属链接的来源码精确命中" if method == "link" else "优惠码精确命中",
+            "reason": "专属链接来源码精确命中" if method == "link" else "优惠码精确命中",
             "candidates": sources,
             "notes": notes,
         }

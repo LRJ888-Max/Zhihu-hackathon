@@ -13,6 +13,7 @@ import re
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from email import policy
+from email.utils import getaddresses
 from time import monotonic
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -256,6 +257,13 @@ def call(sessions, session, action):
         raise
 
 
+def reply_address(sender):
+    addresses = getaddresses([sender])
+    if len(addresses) == 1 and re.fullmatch(r'[^\s@<>;,]+@[^\s@<>;,]+\.[^\s@<>;,]+', addresses[0][1]):
+        return addresses[0][1]
+    return None
+
+
 def read_message(token, row, plain_text):
     uid = row['id']
     try:
@@ -298,19 +306,20 @@ def list_messages(sessions, session, plain_text, *, separate=False):
 
     session.messages = call(sessions,session,collect)
     rows = sorted(session.messages.values(),key=lambda item:item['stamp'],reverse=True)
+    def item_for(row):
+        uid = row['uid']
+        return {**{key:value for key,value in row.items() if key not in ('thread','stamp')},
+                'replyAddress':reply_address(row['from']), 'processed':uid in session.written or uid in session.sent,
+                'unconfirmed':uid in session.uncertain, 'sent':uid in session.sent, 'sendUnconfirmed':uid in session.send_uncertain}
     if separate:
-        return {'items':[{**{key:value for key,value in row.items() if key not in ('thread','stamp')},
-            'threadId':row['thread'], 'receivedAt':row['stamp'] or None,
-            'processed':row['uid'] in session.written, 'unconfirmed':row['uid'] in session.uncertain} for row in rows]}
+        return {'items':[{**item_for(row),'threadId':row['thread'],'receivedAt':row['stamp'] or None} for row in rows]}
     threads = {}
     for row in rows:
         thread = row['thread'] or row['uid']
         if thread in threads:
             threads[thread]['threadSize'] += 1
         else:
-            threads[thread] = {key:value for key,value in row.items() if key not in ('thread','stamp')}
-            threads[thread].update(threadSize=1,processed=row['uid'] in session.written,
-                                    unconfirmed=row['uid'] in session.uncertain)
+            threads[thread] = {**item_for(row),'threadSize':1}
     return {'items':list(threads.values())}
 
 
@@ -331,5 +340,26 @@ def create_draft(sessions, session, uid, encoded, thread):
         raise OSError('Missing Gmail draft confirmation')
     session.uncertain.discard(uid)
     session.written.add(uid)
+    sessions.persist(session)
+    return {'ok':True}
+
+
+def send_reply(sessions, session, uid, encoded, thread):
+    message = {'raw':base64url(encoded)}
+    if thread:
+        message['threadId'] = thread
+    session.send_uncertain.add(uid)
+    sessions.persist(session)
+    try:
+        result = call(sessions,session,lambda token: gmail_request('/messages/send',token,payload=message))
+    except (GoogleError, SessionExpired) as error:
+        if isinstance(error,SessionExpired) or 400 <= error.status < 500 and error.status != 408:
+            session.send_uncertain.discard(uid)
+            sessions.persist(session)
+        raise
+    if not isinstance(result.get('id'),str) or not MESSAGE_ID.fullmatch(result['id']):
+        raise OSError('Missing Gmail send confirmation')
+    session.send_uncertain.discard(uid)
+    session.sent.add(uid)
     sessions.persist(session)
     return {'ok':True}

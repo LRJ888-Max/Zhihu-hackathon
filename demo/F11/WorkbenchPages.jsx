@@ -151,6 +151,8 @@ function InquiryDetail({inquiry,change,loadMessage,split,onOrder}) {
           <div className="wb-term"><div className="wb-message-status"><ReviewLabel review={selected.review} />
             {selected.review?.fields.付款方式 && <strong>{selected.review.fields.付款方式}</strong>}</div>
             {selected.review?.hits[0]?.reason && <p className="wb-message-reason">{selected.review.hits[0].reason}</p>}
+            {selected.review?.unverifiedFields?.length>0 && <p className="wb-message-reason">仍需核对{selected.review.unverifiedFields.join('、')}</p>}
+            {selected.review?.extractionSource==='rule' && <p className="wb-message-reason">本轮使用规则提取，请按原文核对。</p>}
             {selected.review?.checkedAt && <p className="wb-message-reason">人工核对 · {formatTime(selected.review.checkedAt)}</p>}
             <span className="wb-message-text">{selected.text}</span>
             {selected.review?.hits.some(hit=>hit.evidence?.length) && <details className="wb-case-more">
@@ -189,6 +191,7 @@ export function InquiryPage({inquiry,record,onSelect,onNew,change,loadMessage,sp
   return <>
     <Heading title="已存询单" description="查看买家来信、补充消息和每轮体检。">
       <div className="wb-flow-row"><button type="button" className="wb-secondary" onClick={onNew}>手动新建</button>
+        <a className="wb-secondary" href="#quotes">试算关联报价</a>
         <a className="wb-primary" href="#inquiries">处理新询盘</a></div>
     </Heading>
     <div className="wb-record-layout"><CaseList items={record.cases} selected={inquiry.id} onSelect={onSelect} />
@@ -233,28 +236,28 @@ export function Insights({record,onSelect}) {
   const stages = [['业务询单',list.length],['已体检',reviewed.length],['已登记订单',list.filter(item=>item.order).length],
     ['订单已完成',list.filter(item=>item.order?.events.at(-1).state==='已完成').length]];
   const levels = [['red','优先核实'],['yellow','补充核实'],['green','未发现风险信号']];
-  return <>
-    <Heading title="复盘记录" description="查看本机的询单体检结果和订单进度。" />
+  return <section className="wb-overview-review" id="overview-review" aria-labelledby="overview-review-heading">
+    <div className="wb-section-title"><h2 id="overview-review-heading">复盘记录</h2></div>
     <div className="wb-columns wb-form-columns">
-      <section className="wb-panel"><div className="wb-panel-head"><h2>业务进度</h2></div>
+      <section className="wb-panel"><div className="wb-panel-head"><h3>业务进度</h3></div>
         <div className="wb-form-body wb-funnel">{stages.map(([label,count])=><div key={label}><span>{label}</span>
           <meter min="0" max={Math.max(1,list.length)} value={count} aria-label={label}>{count}</meter><strong>{count}</strong></div>)}</div>
       </section>
-      <section className="wb-panel"><div className="wb-panel-head"><h2>最新一轮体检</h2></div><dl className="wb-form-body wb-risk-counts">
+      <section className="wb-panel"><div className="wb-panel-head"><h3>最新一轮体检</h3></div><dl className="wb-form-body wb-risk-counts">
         {levels.map(([level,label])=><div key={level}><dt><span className={'wb-badge wb-'+level}>{label}</span></dt>
           <dd>{reviewed.filter(item=>item.messages.at(-1).review.level===level).length}</dd></div>)}
         <div><dt>待体检</dt><dd>{list.length-reviewed.length}</dd></div>
       </dl></section>
     </div>
-    <section className="wb-panel wb-flow-panel"><div className="wb-panel-head"><h2>询单回顾</h2></div>
+    <details className="wb-panel wb-flow-panel wb-review-fold"><summary>询单回顾</summary>
       {list.length ? list.map(item=><a key={item.id} className="wb-recent-row" href="#saved" onClick={()=>onSelect(item.id)}>
         <span className="wb-task-text"><strong>{item.title}</strong><small>{item.id} · {item.market}</small></span>
         <div className="wb-flow-row"><ReviewLabel review={item.messages.at(-1)?.review} />
           {item.order && <span className="wb-badge wb-neutral">{orderLabel(item.order.events.at(-1).state)}</span>}</div>
       </a>) : <p className="wb-form-body wb-muted">保存第一张业务询单后，这里会显示处理进度。</p>}
-    </section>
+    </details>
     {reviewed.length>0 && <section className="wb-panel wb-form wb-flow-panel">
-      <div className="wb-panel-head"><h2>知乎复盘草稿</h2></div><div className="wb-form-body">
+      <div className="wb-panel-head"><h3>知乎复盘草稿</h3></div><div className="wb-form-body">
         <label>已体检询单<select value={draftCase} onChange={event=>{
           setDraftCase(event.target.value);
           setDraft('');
@@ -275,5 +278,5 @@ export function Insights({record,onSelect}) {
           }}>复制草稿</button>{copyState && <p className="wb-muted" role="status">{copyState}</p>}</>}
       </div>
     </section>}
-  </>;
+  </section>;
 }

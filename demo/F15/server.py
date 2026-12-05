@@ -29,6 +29,7 @@ from uuid import uuid4
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from F10.team_tools import TOOLS, run_tool
 from F13.probe import check_domain
 from F2.model import run_model
 from F4.zhihu_search import SearchUnavailable, search_evidence
@@ -385,7 +386,7 @@ def whatsapp_inbox(token=None, resume=False):
             'qrDataUrl': None, 'account': None, 'bridgeError': None}
         with whatsapp_lock:
             items = [{key: value for key, value in item.items() if key != '_history'}
-                     for item in whatsapp_messages if owner or item['source'] != 'qr']
+                     for item in whatsapp_messages if owner and item['source'] == 'qr']
     return {'items': items, 'webhookPath': '/mail-api'+WEBHOOK,
             'verifyConfigured': bool(verify_token()), 'secretConfigured': bool(app_secret()), **state}
 
@@ -393,15 +394,11 @@ def whatsapp_inbox(token=None, resume=False):
 def simulate_whatsapp(token=None):
     number = '27825550198'
     uid = 'demo.'+uuid4().hex
-    receive_whatsapp({'object': 'whatsapp_business_account', 'entry': [{'changes': [{
-        'field': 'messages', 'value': {
-            'contacts': [{'wa_id': number, 'profile': {'name': 'Thabo Mokoena'}}],
-            'messages': [{'id': uid, 'from': number,
-                          'timestamp': str(int(datetime.now(timezone.utc).timestamp())), 'type': 'text',
-                          'text': {'body': 'We are a wholesaler in Durban, South Africa. Please quote 500 solar work lights, CIF Durban. We have paid by EFT. Attached is our POP, please ship the order immediately and send the tracking number.'}}],
-        },
-    }]}]}, source='demo')
-    return {**whatsapp_inbox(token), 'simulatedUid': uid}
+    item = whatsapp_item(uid, 'Thabo Mokoena', number,
+                         datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
+                         'We are a wholesaler in Durban, South Africa. Please quote 500 solar work lights, CIF Durban. We have paid by EFT. Attached is our POP, please ship the order immediately and send the tracking number.', 'demo')
+    inbox = whatsapp_inbox(token)
+    return {**inbox, 'items': [item, *inbox['items']], 'simulatedUid': uid}
 
 
 def domain_name(value, error):
@@ -659,11 +656,9 @@ def list_messages(session, *, separate=False):
     return {'items': list(found.values())}
 
 
-def save_draft(session, uid, body):
+def reply_message(session, uid, body):
     if not isinstance(uid, str) or uid not in session.messages or not isinstance(body, str) or not body.strip() or len(body) > 10000:
         raise ValueError('请选择已读取的邮件并提供草稿')
-    if uid in session.written or uid in session.uncertain:
-        raise ValueError('该邮件的草稿已处理或待确认，请先检查邮箱草稿箱')
     source = session.messages[uid]
     addresses = getaddresses([source['from']])
     if len(addresses) != 1 or not addresses[0][1]:
@@ -677,6 +672,34 @@ def save_draft(session, uid, body):
         msg['In-Reply-To'] = source['messageId']
         msg['References'] = source['messageId']
     msg['Message-ID'] = make_msgid()
+    return msg, source, account
+
+
+def send_gmail_reply(session, data):
+    if set(data) != {'uid', 'body', 'address', 'recipient', 'confirmed'} or data['confirmed'] is not True:
+        raise ValueError('MAIL_SEND_CONFIRMATION_REQUIRED')
+    uid, body = data['uid'], data['body']
+    msg, source, account = reply_message(session, uid, body)
+    if not session.can_draft or not gmail_oauth.provider_matches(account):
+        raise ValueError('MAIL_GMAIL_REQUIRED')
+    if data['address'] != account[0] or data['recipient'] != gmail_oauth.reply_address(source['from']) or not data['recipient']:
+        raise ValueError('MAIL_SEND_RECIPIENT_CHANGED')
+    if uid in session.sent:
+        raise ValueError('MAIL_ALREADY_SENT')
+    if uid in session.send_uncertain:
+        raise ValueError('MAIL_SEND_UNCONFIRMED')
+    if uid in session.written or uid in session.uncertain:
+        raise ValueError('MAIL_SEND_CHECK_DRAFT')
+    msg.set_content(body)
+    return gmail_oauth.send_reply(mail_sessions, session, uid, msg.as_bytes(policy=policy.SMTP), source['thread'])
+
+
+def save_draft(session, uid, body):
+    msg, source, account = reply_message(session, uid, body)
+    if uid in session.sent or uid in session.send_uncertain:
+        raise ValueError('MAIL_SEND_CHECK_SENT')
+    if uid in session.written or uid in session.uncertain:
+        raise ValueError('该邮件的草稿已处理或待确认，请先检查邮箱草稿箱')
     quoted = '\n'.join('> '+line for line in source['body'].splitlines())
     msg.set_content(body+'\n\n'+quoted)
     encoded = msg.as_bytes(policy=policy.SMTP)
@@ -781,7 +804,7 @@ class Handler(BaseHTTPRequestHandler):
         if path != WEBHOOK and not self.origin_allowed():
             self.send_error(403)
             return
-        if path not in ('/connect', '/disconnect', '/session', '/list', '/draft', '/model', '/domain', '/zhihu/search',
+        if path not in TOOLS and path not in ('/connect', '/disconnect', '/session', '/list', '/draft', '/send', '/model', '/domain', '/zhihu/search',
                         '/zhihu/answer', WEBHOOK, '/whatsapp/list', '/whatsapp/simulate', WA_START, WA_DISCONNECT):
             self.send_error(404)
             return
@@ -838,6 +861,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = search_evidence(data)
             elif path == '/zhihu/answer':
                 result = answer_inquiry(data)
+            elif path in TOOLS:
+                status, result = run_tool(path, data)
             elif path == '/connect':
                 result = ({'configured': False} if data.get('auto') is True and not self.direct_local()
                           else connect_mailbox(data))
@@ -856,6 +881,8 @@ class Handler(BaseHTTPRequestHandler):
                                       'imapHost': account[2] if len(account) == 3 else ''}
                         elif path == '/list':
                             result = list_messages(session,separate=data.get('separate') is True)
+                        elif path == '/send':
+                            result = send_gmail_reply(session,data)
                         else:
                             result = save_draft(session,data.get('uid'),data.get('body'))
                     except (MailAuthError, SessionExpired):
@@ -878,11 +905,15 @@ class Handler(BaseHTTPRequestHandler):
             elif isinstance(exc, MailAuthError):
                 result = {'error':'MAIL_AUTH_FAILED'}
             elif isinstance(exc, gmail_oauth.GoogleError) and 400 <= exc.status < 500 and exc.status != 408:
-                result = {'error':'MAIL_OPERATION_FAILED'}
+                result = {'error':'MAIL_SEND_FAILED' if path == '/send' else 'MAIL_OPERATION_FAILED'}
             elif isinstance(exc, ValueError):
                 result = {'error':str(exc)}
             elif path == '/draft':
                 result = {'error':'MAIL_DRAFT_UNCONFIRMED'}
+            elif path == '/send':
+                result = {'error':'MAIL_SEND_UNCONFIRMED'}
+            elif path in TOOLS:
+                status, result = 503, {'error':'业务模块暂时不可用，请稍后重试。'}
             elif isinstance(exc, (socket.timeout, TimeoutError, OSError, ssl.SSLError, imaplib.IMAP4.error)):
                 result = {'error':'MAIL_SERVER_UNAVAILABLE'}
             else:
@@ -894,7 +925,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class LocalServer(ThreadingHTTPServer):
-    allow_reuse_address = False
+    allow_reuse_address = os.name != 'nt'
 
     def server_bind(self):
         if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):

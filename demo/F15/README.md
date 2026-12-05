@@ -25,7 +25,7 @@ WHATSAPP_APP_SECRET=your-meta-app-secret
 ## Gmail OAuth
 
 1. 在 [Google Cloud Console](https://console.cloud.google.com/apis/library/gmail.googleapis.com) 选中项目并启用 Gmail API。
-2. 在 Google Auth Platform 配置应用信息和受众。用测试模式时，把做联调的 Gmail 账号加入测试用户。权限选择 `https://www.googleapis.com/auth/gmail.readonly` 和 `https://www.googleapis.com/auth/gmail.compose`。工作台使用收件读取与草稿创建接口，发送在 Gmail 中由用户完成。 [Gmail API 权限](https://developers.google.com/workspace/gmail/api/auth/scopes)
+2. 在 Google Auth Platform 配置应用信息和受众。用测试模式时，把做联调的 Gmail 账号加入测试用户。权限选择 `https://www.googleapis.com/auth/gmail.readonly` 和 `https://www.googleapis.com/auth/gmail.compose`。授权后，在收件箱选中来信并完成体检，就能创建草稿，或在「通过 Gmail 发送」中核对发件人、收件人、主题和正文后确认发送。 [Gmail API 权限](https://developers.google.com/workspace/gmail/api/auth/scopes)
 3. 建立 **Web application** 类型的 OAuth 客户端。将下面的回调加入已授权重定向 URI，并在工作台后端配置相同的值。公网部署时，使用实际访问工作台的 HTTPS 域名。Google 允许本机环回地址用于开发。 [Google Web OAuth](https://developers.google.com/identity/protocols/oauth2/web-server)
 
 ```dotenv
@@ -44,7 +44,7 @@ GMAIL_OAUTH_REDIRECT_URI=http://127.0.0.1:8791/mail-api/gmail/oauth/callback
 
 点选来信后体检，核对回复并将其写入对应邮箱草稿箱。已知网页邮箱会显示跳转入口，自建邮箱请在客户端核对收件人、主题和正文后发送。草稿绑定所选来信，正文修改后需重新选信恢复绑定。写入待确认时先查看草稿箱，再决定是否重试。
 
-每个浏览器按 QQ、Gmail、其他/企业三个通道分别记住登录。Gmail OAuth 使用 HttpOnly 会话 Cookie，IMAP 会话使用浏览器存储。授权凭证由 Fernet 加密，存于 `F15/.mail-vault/`。会话可在浏览器刷新或重启同一实例后恢复。草稿写入和待确认状态由会话库保存，邮件正文缓存留在服务端内存。
+每个浏览器按 QQ、Gmail、其他/企业三个通道分别记住登录。Gmail OAuth 使用 HttpOnly 会话 Cookie，IMAP 会话使用浏览器存储。授权凭证由 Fernet 加密，存于 `F15/.mail-vault/`。会话可在浏览器刷新或重启同一实例后恢复。会话库保存草稿写入、发送与结果待确认状态。发送结果待确认时先查看 Gmail 已发送，避免重复回复。邮件正文缓存留在服务端内存。
 
 点「退出 / 换号」会销毁该会话并清空表单。到期或 IMAP 授权被拒也会撤销会话。同一邮箱重新授权会撤销该邮箱的旧令牌。由同一服务进程重新授权时保留该邮箱的草稿去重记录。
 

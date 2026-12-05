@@ -2,19 +2,20 @@ import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import Mailbox, {mailChannels, sameInboxMessage} from '../F15/Mailbox.jsx';
 import {prepareInquiry, restorePastedLineBreaks} from '../F1/clean.js';
 import {fieldValues} from '../F2/extract.js';
-import {extractModelDetails, modelRequest, selectModelDrafts} from '../F2/model-client.js';
+import {extractForReview, modelRequest, selectModelDrafts} from '../F2/model-client.js';
 import {LiveEvidence, lookupZhihu, ZhihuSourceIcon} from '../F4/LiveEvidence.jsx';
+import {recommendedReading} from '../F4/evidence.js';
 import {grade} from '../F5/grade.js';
 import {draft, draftQuestions} from '../F6/draft.js';
 import {allowed, draftIssue} from '../F7/guard.js';
 import {inquiryLanguage} from '../F6/language.js';
 import {describeField, interfaceCopy, localTerm} from './locale.js';
 import {useReviewReveal} from './review-reveal.js';
+import {reviewExamples} from './review-examples.js';
 import {recommend} from '../F8/experts.js';
 import {buyerDomain, checkBusinessDomain, domainSignal, unreachableSignal} from '../F13/domain.js';
 import {feedbackReasons, readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
 import KanshanAssistant from '../zhihu/KanshanAssistant.jsx';
-import ZhihuAccount from '../zhihu/ZhihuAccount.jsx';
 import zhihuLogo from '../zhihu/zhihu-logo.png';
 
 function useAutosizeTextarea(ref, value) {
@@ -79,17 +80,11 @@ export function TradeGlobe() {
 }
 
 
-const example = `Hello,
-We are interested in purchasing 5,000 pieces of your insulated bottles.
-Could you please provide your FOB quotation and let us know the estimated lead time?
-We would also like to discuss payment 60 days after shipment.
-Please let us know what information you need from us.
-Best regards,
-Alex`;
 const localeKey = 'kanshan.locale';
 const workspaceKey = 'kanshan.workspace.v1';
+const inboxChannelKey = 'kanshan.inbox.channel';
 
-function readLocale() {
+export function readLocale() {
   try { return localStorage.getItem(localeKey)==='en' ? 'en' : 'zh'; }
   catch { return 'zh'; }
 }
@@ -111,6 +106,26 @@ const textButton = button+' desk-text-button';
 function localFeedbackCount() {
   try { return readFeedback().length; }
   catch { return null; }
+}
+
+function GmailSendConfirmation({mail, body, t, close}) {
+  const dialog = useRef(null);
+  useEffect(()=>{ dialog.current.showModal(); },[]);
+  return <dialog ref={dialog} className="wb-dialog" aria-labelledby="gmail-send-title" onClose={close}>
+    <header className="wb-panel-head"><h2 id="gmail-send-title">{t.sendGmail}</h2></header>
+    <div className="wb-form-body">
+      <dl className="text-sm break-words">
+        <div><dt className="inline font-semibold">{t.buyerSender} </dt><dd className="inline">{mail.address}</dd></div>
+        <div><dt className="inline font-semibold">{t.gmailRecipient} </dt><dd className="inline">{mail.recipient}</dd></div>
+        <div><dt className="inline font-semibold">{t.gmailSubject} </dt><dd className="inline">Re: {mail.source.subject?.replace(/^Re: /,'')}</dd></div>
+      </dl>
+      <div className="max-h-[45dvh] overflow-auto whitespace-pre-wrap break-words rounded-md bg-neutral-50 p-3 text-sm">{body}</div>
+      <form method="dialog" className="wb-dialog-actions">
+        <button className={button} autoFocus>{t.waCancel}</button>
+        <button type="button" className={button+' desk-primary'} onClick={()=>{ mail.sendReply(); close(); }}>{t.confirmGmailSend}</button>
+      </form>
+    </div>
+  </dialog>;
 }
 
 function EvidenceCard({entry, t, localized}) {
@@ -184,17 +199,25 @@ function OrderField({name, detail, locale, t, highlight, value, ready}) {
   </div>;
 }
 
-export default function App({workspace = workspaceKey, sample, archive, intakeAction, intakeChanged, prefillRequest, embedded = false, restoreLegacy = false} = {}) {
+export default function App({workspace = workspaceKey, sample, archive, intakeAction, intakeChanged, prefillRequest, onLocaleChange, embedded = false, restoreLegacy = false} = {}) {
   const [savedWorkspace] = useState(()=>readWorkspace(workspace,restoreLegacy));
   const [locale, setLocale] = useState(readLocale);
   const t = interfaceCopy(locale);
   const [inquiry, setInquiry] = useState(savedWorkspace.inquiry ?? '');
   const [mailSource, setMailSource] = useState(savedWorkspace.mailSource ?? null);
-  const [activeChannel, setActiveChannel] = useState(()=>
-    new URLSearchParams(window.location.search).has('gmail') ? 'gmail' : savedWorkspace.activeChannel ?? 'qq');
+  const [activeChannel, setActiveChannel] = useState(()=>{
+    if (new URLSearchParams(window.location.search).has('gmail')) return 'gmail';
+    try {
+      const preferred = sessionStorage.getItem(inboxChannelKey);
+      if (mailChannels.some(([id])=>id===preferred)) return preferred;
+    } catch { /* Use the channel saved for this draft. */ }
+    return savedWorkspace.activeChannel ?? 'qq';
+  });
   const [intakeSource, setIntakeSource] = useState(savedWorkspace.intakeSource ?? 'manual');
+  const [exampleId,setExampleId] = useState(reviewExamples[0].id);
   const [feedbackCount, setFeedbackCount] = useState(localFeedbackCount);
   const [mailDraftAction, setMailDraftAction] = useState(null);
+  const [sendPreview, setSendPreview] = useState(null);
   const [review, setAnalysis] = useState(savedWorkspace.review ?? null);
   const [lang, setLang] = useState(savedWorkspace.lang ?? 'en');
   const [version, setVersion] = useState(savedWorkspace.version ?? 0);
@@ -231,9 +254,10 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
 
   useEffect(() => {
     try { localStorage.setItem(localeKey,locale); } catch { /* The current tab can still change language. */ }
+    onLocaleChange?.(locale);
     document.documentElement.lang = locale==='en' ? 'en' : 'zh-CN';
     document.title = t.brand+' · '+t.title;
-  }, [locale, t.title, t.brand]);
+  }, [locale, t.title, t.brand, onLocaleChange]);
 
   useEffect(()=>{
     // Keep the current work in this tab. A refresh never replays a model request or an external write.
@@ -241,6 +265,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
       modelDraftHits:undefined, modelDrafts:review.modelDraftHits===review.hits ? review.modelDrafts : undefined,
       zhihuSearches:Object.fromEntries(Object.entries(review.zhihuSearches ?? {}).filter(([,result])=>result.status!=='loading'))} : null;
     try {
+      sessionStorage.setItem(inboxChannelKey,activeChannel);
       sessionStorage.setItem(workspace,JSON.stringify({inquiry,mailSource,intakeSource,activeChannel,
         archiveTarget:archivedMessage && {caseId:archivedMessage.caseId,messageId:archivedMessage.messageId,
           latest:archivedMessage.latest,omitted:archivedMessage.omitted},
@@ -290,16 +315,26 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
       });
     };
     async function enrich() {
-      const extraction = await extractModelDetails(modelInput.text,request).catch(()=>null);
-      if (controller.signal.aborted) return;
-      if (!extraction) {
+      let extraction;
+      try {
+        const extractionRequest = modelRequest(AbortSignal.any([controller.signal,AbortSignal.timeout(26000)]));
+        extraction = await extractForReview(modelInput.text,extractionRequest,modelInput.latest);
+      } catch {
         apply({modelStatus:'modelFailed'});
         return;
       }
+      if (controller.signal.aborted) return;
       const fields = fieldValues(extraction.details);
       const risk = grade(fields,modelInput.signals,modelInput.text,null,modelInput.latest);
-      apply({details:extraction.details, fields, ...risk, modelStatus:'modelReady', draftPending:extraction.attempts===1});
-      if (extraction.attempts===1) {
+      const usingRules = extraction.source==='rule';
+      if ((usingRules || extraction.unverifiedFields?.length) && risk.level==='green') risk.level='yellow';
+      if (usingRules && !risk.hits.length) {
+        risk.needsConfirmation.push('请按原文确认规则提取的交易条件和缺项。');
+        risk.needsConfirmationEn.push('Verify the extracted trade terms and missing details against the original message.');
+      }
+      apply({details:extraction.details, fields, ...risk, unverifiedFields:extraction.unverifiedFields,
+        extractionSource:extraction.source, modelStatus:'modelReady', draftPending:!usingRules && extraction.attempts===1});
+      if (!usingRules && extraction.attempts===1) {
         const modelDrafts = await selectModelDrafts(fields,risk.hits,modelInput.language,request,extraction.details).catch(()=>({}));
         apply({modelDrafts, modelDraftHits:risk.hits, draftPending:false});
       }
@@ -336,6 +371,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
   const confirmations = analysis && (locale==='en' ? analysis.needsConfirmationEn : analysis.needsConfirmation);
   const localized = (record,key) => locale==='en' ? record[key+'En'] ?? record[key] : record[key];
   const experts = analysis ? recommend(analysis.hits,undefined,analysis.zhihuSearches) : [];
+  const suggested = analysis ? recommendedReading(analysis.hits) : [];
   const recommendation = analysis && nextStep(analysis,confirmations,t,locale,localized);
   const primaryHit = analysis?.hits[0];
   const riskCount = analysis?.hits.length;
@@ -377,6 +413,11 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
   const fieldsReady = step>0;
   const risksReady = step>1;
   const draftReady = step>2;
+  const showSendPreview = sendPreview && draftReady && mailAction?.canSend && draftText===sendPreview.body &&
+    mailAction.recipient===sendPreview.recipient && sameInboxMessage(mailAction.source,sendPreview.source);
+  useEffect(()=>{
+    if (sendPreview && !showSendPreview) setSendPreview(null);
+  },[sendPreview,showSendPreview]);
   const shownQuestions = draftText ? draftQuestions(analysis.fields,analysis.hits,lang,analysis.details)
     .filter(question=>draftText.split(/\n+/).some(line=>line.trim()===question.text)) : [];
 
@@ -445,6 +486,14 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
     const text = restorePastedLineBreaks(inquiry);
     if (text !== inquiry) setInquiry(text);
     analyzeText(text,mailSource,archivedMessage?.latest);
+  }
+
+  function loadExample(id) {
+    const item = reviewExamples.find(example=>example.id===id);
+    if (!item) return;
+    setExampleId(id);
+    edit(item.text,'sample');
+    input.current.focus();
   }
 
   function analyzeText(text, source, latest) {
@@ -567,7 +616,6 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                   <img src={zhihuLogo} alt={t.zhihuBrand} className="desk-brand-zhihu" />
                 </h1>}
                 <p>{t.description}</p>
-                <ZhihuAccount t={t} />
               </div>
               {embedded && <button type="button" className={button+' wb-mobile-inbox'}
                 onClick={()=>inbox.current.focus()}>{locale==='en' ? 'Open inbox' : '打开收件箱'}</button>}
@@ -590,7 +638,11 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                 <div className="desk-actions">
                   <button className={button+(analysis && (saveInquiry || saveReview) ? '' : ' desk-primary')} type="submit" disabled={reviewing}>
                     {reviewing ? t.reviewing : embedded && analysis ? (locale==='en' ? 'Review again' : '重新体检') : t.run}</button>
-                  <button className={textButton} type="button" onClick={()=>{edit(example,'sample'); input.current.focus();}}>{t.load}</button>
+                  <button className={textButton} type="button" onClick={()=>loadExample(exampleId)}>{t.load}</button>
+                  <select className={button+' desk-select desk-example-select'} aria-label={t.exampleScenario} value={exampleId}
+                    onChange={event=>loadExample(event.target.value)}>
+                    {reviewExamples.map(example=><option value={example.id} key={example.id}>{example.labels[locale==='en' ? 1 : 0]}</option>)}
+                  </select>
                   {saveReview && <button className={button+' desk-primary'} type="button" disabled={!readyRisk}
                     onClick={()=>archive(analysis,archivedMessage)}>{locale==='en' ? 'Save review' : '保存本轮体检'}</button>}
                   {saveInquiry}
@@ -600,11 +652,19 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
               </form>
 
               <section className={frame+' desk-result desk-parsed'} aria-labelledby="parsed-status">
-                <div className="desk-result-heading"><h2 id="parsed-status" tabIndex={-1}>{t.parsed}</h2>{analysis && <span title={t.model}>{t.fromInquiry}</span>}</div>
+                <div className="desk-result-heading"><h2 id="parsed-status" tabIndex={-1}>{t.parsed}</h2>{analysis &&
+                  <span title={analysis.extractionSource==='rule' ? t.ruleExtraction : t.model}>
+                    {analysis.extractionSource==='rule' ? t.ruleExtraction : t.fromInquiry}
+                  </span>}</div>
                 <div className="desk-result-body">
                   {!analysis && (review
                     ? <p role={reviewing ? 'status' : 'alert'} className="desk-review-status" data-state={reviewing ? 'loading' : 'error'}>{t[review.modelStatus]}</p>
                     : <p className="mt-2 text-sm text-neutral-500">{t.parsedEmpty}</p>)}
+                  {analysis?.extractionSource==='rule' && <p role="status" className="desk-review-status" data-state="warning">{t.ruleFallback}</p>}
+                  {analysis?.unverifiedFields?.length>0 && <p role="status" className="mb-2 text-sm text-amber-800">
+                    {locale==='en' ? 'Review these fields against the original message: ' : '请按原文补核这些字段：'}
+                    {analysis.unverifiedFields.map(name=>localTerm(name,locale)).join(locale==='en' ? ', ' : '、')}
+                  </p>}
                   {analysis && <dl className="desk-fields" aria-busy={!fieldsReady}>
                     {fields.map(([name,detail],index)=><OrderField key={name} name={name} detail={detail} locale={locale} t={t}
                       value={shownFields[index]} ready={fieldsReady} highlight={name==='付款方式' && paymentConcern} />)}
@@ -671,6 +731,13 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                         {t[analysis.domainStatus]} · {analysis.domain}
                       </p>}
                       {risksReady && confirmations.slice(primaryHit ? 0 : 1).map(note=><p key={note} className="mt-2 text-sm text-amber-800">{note}</p>)}
+                      {risksReady && suggested.length>0 && <section className="desk-reading" aria-labelledby="zhihu-reading-heading">
+                        <h4 id="zhihu-reading-heading">{t.recommendedReading}</h4>
+                        <ul>{suggested.map(({entry,hit})=><li key={entry.url}>
+                          <a href={entry.url} target="_blank" rel="noreferrer"><ZhihuSourceIcon /> <span>{localized(entry,'title')} ↗</span></a>
+                          <p>{entry.author} · {hit.id} · {t.readingUpdated} {entry.editedOn}</p>
+                        </li>)}</ul>
+                      </section>}
                       {analysis.hits.map((hit,index) => shownSignals[index] && <details key={reviewId+':'+hit.id} className="desk-risk-hit" inert={!risksReady}>
                         <summary id={index===0 ? 'first-risk' : undefined}>
                           <strong>{shownSignals[index]}</strong>
@@ -764,8 +831,11 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                     </>}
                     {draftReady && !editingDraft && <>
                       <div className="desk-draft-actions">
-                        {mailAction && draftText && !mailAction.saved && !mailAction.unconfirmed &&
-                          <button className={button+' desk-primary'} disabled={!mailAction.canWrite} onClick={mailAction.writeDraft}>
+                        {mailAction?.canSend && <button className={button+' desk-primary'} onClick={()=>setSendPreview({
+                          source:mailAction.source,recipient:mailAction.recipient,body:draftText
+                        })}>{t.sendGmail}</button>}
+                        {mailAction && draftText && !mailAction.saved && !mailAction.unconfirmed && !mailAction.sent && !mailAction.sendUnconfirmed &&
+                          <button className={mailAction.canSend ? button : button+' desk-primary'} disabled={!mailAction.canWrite} onClick={mailAction.writeDraft}>
                             {mailAction.busy ? t.savingMailDraft : customDraft ? t.fillCustomMailDraft : gmailDraft ? t.fillGmailDraft : t.fillMailDraft}
                           </button>}
                         {draftText && analysis.buyerPhone?.whatsapp &&
@@ -794,6 +864,14 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                         </ul>
                       </details>}
                     </>}
+                    {draftReady && draftText && activeChannel==='gmail' && !analysis.source &&
+                      <p className="desk-draft-origin">{t.gmailSelectMessageToSend}</p>}
+                    {draftReady && mailAction && (mailAction.sent || mailAction.sendUnconfirmed) &&
+                      <div className={'mt-3 rounded-md p-3 text-sm '+(mailAction.sent ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900')}>
+                        <p role="status">{mailAction.sent ? t.gmailSent : t.gmailSendUnconfirmed}</p>
+                        <a className="underline" href="https://mail.google.com/mail/#sent" target="_blank" rel="noreferrer">{t.openGmailSent} ↗</a>
+                      </div>}
+                    {draftReady && mailAction?.sendError && <p role="alert" className="mt-3 text-sm text-red-700">{mailAction.sendError}</p>}
                     {draftReady && mailAction && (mailAction.saved || mailAction.unconfirmed) &&
                       <div className={'mt-3 grid justify-items-start gap-2 rounded-md p-3 text-sm '+
                         (mailAction.saved ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900')}>
@@ -815,6 +893,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
           </div>
         </div>
       </div>
+      {showSendPreview && <GmailSendConfirmation mail={mailAction} body={draftText} t={t} close={()=>setSendPreview(null)} />}
       <KanshanAssistant key={analysis?.id} analysis={analysis} locale={locale} draftLang={lang}
         riskLabel={analysis && t[analysis.level]} onDraft={!draftReady || editingDraft ? null : text=>{
           setDraftBuffer(text);

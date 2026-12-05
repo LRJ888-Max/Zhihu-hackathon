@@ -2,6 +2,8 @@
 
 import hmac
 import hashlib
+import base64
+import email
 import http.client
 import json
 import os
@@ -12,6 +14,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlsplit
+from email import policy
 from email.message import EmailMessage
 
 from F15 import server as mail
@@ -227,6 +230,7 @@ class LocalWorkbench(unittest.TestCase):
         scope = ' '.join(sorted(gmail_oauth.SCOPES))
         grants = []
         drafts = []
+        sends = []
         def google(host,path,**params):
             if host == 'oauth2.googleapis.com':
                 self.assertEqual(path,'/token')
@@ -238,12 +242,19 @@ class LocalWorkbench(unittest.TestCase):
                 return {'emailAddress':'tester@gmail.com'}
             self.assertEqual(params['token'],'google-renewed-access')
             if '/messages?' in path:
-                return {'messages':[{'id':'a123'}]}
-            if '/messages/a123?' in path:
-                return {'raw':gmail_oauth.base64url(message.as_bytes()),'internalDate':'1780000000000','threadId':'b456'}
+                return {'messages':[{'id':uid} for uid in ('a123','c234','d345')]}
+            for uid,thread in (('a123','b456'),('c234','b567'),('d345','b678')):
+                if f'/messages/{uid}?' in path:
+                    return {'raw':gmail_oauth.base64url(message.as_bytes()),'internalDate':'1780000000000','threadId':thread}
             if path.endswith('/drafts'):
                 drafts.append(params['payload'])
                 return {'id':'draft789'}
+            if path.endswith('/messages/send'):
+                sent = params['payload']
+                sends.append(sent)
+                if sent['threadId']=='b678':
+                    raise OSError('fixture Gmail timeout')
+                return {'id':'sent789'}
             self.fail(f'Unexpected Google path: {path}')
         with (patch.dict(os.environ,config),patch('F15.gmail_oauth.request_json', side_effect=google)):
             _, body = self.http(prefix+'/status')
@@ -281,6 +292,35 @@ class LocalWorkbench(unittest.TestCase):
             self.assertEqual(self.http('/mail-api/draft','POST',draft,self.origin,headers)[0],400)
             self.assertEqual(len(drafts),1)
             self.assertEqual(drafts[0]['message']['threadId'],'b456')
+            reply = {'uid':'c234','body':'Please confirm the delivery date.','address':'tester@gmail.com',
+                     'recipient':'buyer@example.test','confirmed':True}
+            def send(**changes):
+                return self.http('/mail-api/send','POST',json.dumps({**reply,**changes}),self.origin,headers)
+            for changes in ({'confirmed':False}, {'recipient':'other@example.test'}, {'address':'other@gmail.com'}, {'uid':'a123'}):
+                self.assertEqual(send(**changes)[0],400)
+            self.assertEqual(sends,[])
+            self.assertEqual(self.http('/mail-api/send','POST',json.dumps(reply),'https://other.example.test',headers)[0],403)
+            self.assertEqual(send()[0],200)
+            self.assertEqual(send()[0],400)
+            self.assertEqual(len(sends),1)
+            self.assertEqual(sends[0]['threadId'],'b567')
+            raw = sends[0]['raw']
+            delivered = email.message_from_bytes(base64.urlsafe_b64decode(raw+'='*(-len(raw)%4)),policy=policy.default)
+            self.assertEqual(delivered['From'],'tester@gmail.com')
+            self.assertEqual(delivered['To'],'buyer@example.test')
+            self.assertEqual(delivered['In-Reply-To'],'<rfq@example.test>')
+            self.assertEqual(delivered['Subject'],'Re: Request for quotation')
+            self.assertEqual(delivered.get_content().strip(),reply['body'])
+            for _ in range(2):
+                status,body = send(uid='d345')
+                self.assertGreaterEqual(status,400)
+                self.assertEqual(json.loads(body)['error'],'MAIL_SEND_UNCONFIRMED')
+            self.assertEqual(len(sends),2)
+            _, body = self.http('/mail-api/list','POST','{}',self.origin,headers)
+            items = {item['uid']:item for item in json.loads(body)['items']}
+            self.assertTrue(items['c234']['sent'])
+            self.assertTrue(items['d345']['sendUnconfirmed'])
+            self.assertEqual(items['c234']['replyAddress'],'buyer@example.test')
             status, _, disconnected = self.http('/mail-api/disconnect','POST','{}',self.origin,headers,capture_headers=True)
             self.assertEqual(status,200)
             self.assertIn('Max-Age=0',disconnected['Set-Cookie'])
@@ -518,4 +558,4 @@ class LocalWorkbench(unittest.TestCase):
             self.assertEqual((status,json.loads(raw)),(200,{'ok':True,'received':1}))
             status, raw = self.http('/mail-api/whatsapp/list','POST','{}',self.origin)
             self.assertEqual(status,200)
-            self.assertEqual(json.loads(raw)['items'][0]['uid'],'wamid.single-port')
+            self.assertEqual(json.loads(raw)['items'], [])

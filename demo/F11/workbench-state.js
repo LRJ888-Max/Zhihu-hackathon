@@ -80,6 +80,8 @@ export function reviewSnapshot(review) {
   return {
     level:review.level,
     fields:Object.fromEntries(Object.entries(review.fields).filter(([,value])=>typeof value==='string' && value.trim())),
+    ...(review.unverifiedFields?.length && {unverifiedFields:review.unverifiedFields}),
+    ...(review.extractionSource==='rule' && {extractionSource:'rule'}),
     hits:review.hits.map(({id,version,signal,reason,evidenceList})=>({id,version,signal,reason,
       ...(evidenceList?.length && {evidence:evidenceList.filter(Boolean).map(({title,url,editedOn})=>({title,url,editedOn}))})})),
   };

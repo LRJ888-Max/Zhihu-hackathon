@@ -1,6 +1,6 @@
 # Inquiry Desk mailbox setup
 
-Open [Inquiry Desk](https://119.28.180.150/) and choose a mailbox from **Inbox**. You can review incoming inquiries and save replies to the original mailbox’s Drafts folder. Open your mail client or webmail to review and send.
+Open [Inquiry Desk](https://inquiry.hzzw1998.online/) and choose a mailbox from **Inbox**. You can review incoming inquiries and save replies to the original mailbox’s Drafts folder. Gmail connected through Google can also send replies directly from Inquiry Desk after you confirm them.
 
 ## QQ Mail
 
@@ -10,7 +10,7 @@ Open [Inquiry Desk](https://119.28.180.150/) and choose a mailbox from **Inbox**
 
 ## Gmail
 
-Choose **Inbox → Gmail → Connect with Google**. Select the mailbox on Google's consent page and grant access to read email and manage drafts. Back in Inquiry Desk, check that recent messages appear. If setup is required, ask the workspace administrator to configure the Google OAuth client.
+Choose **Inbox → Gmail → Connect with Google**. Select the mailbox on Google's consent page and grant access to read email, manage drafts, and send replies. Back in Inquiry Desk, check that recent messages appear. If setup is required, ask the workspace administrator to configure the Google OAuth client. After reviewing a message from Gmail, choose **Send with Gmail**, check the email preview, and select **Confirm send**.
 
 Select **Use an app password instead** to connect via IMAP using the steps below.
 

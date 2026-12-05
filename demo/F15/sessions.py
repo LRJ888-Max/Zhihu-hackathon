@@ -42,6 +42,8 @@ class MailSession:
     messages: dict = field(default_factory=dict, repr=False)
     written: set = field(default_factory=set)
     uncertain: set = field(default_factory=set)
+    sent: set = field(default_factory=set)
+    send_uncertain: set = field(default_factory=set)
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
 
@@ -81,7 +83,8 @@ class MailSessions:
             for token, record in active.items():
                 session = MailSession(token=token, sealed_account=record['sealed_account'].encode(),
                                       expires_at=record['expires_at'], can_draft=record['can_draft'],
-                                      written=set(record['written']), uncertain=set(record['uncertain']))
+                                      written=set(record['written']), uncertain=set(record['uncertain']),
+                                      sent=set(record.get('sent', ())), send_uncertain=set(record.get('send_uncertain', ())))
                 by_token[token] = session
                 by_account[self._account_id(self.credentials(session))] = session
             if active != records:
@@ -105,12 +108,13 @@ class MailSessions:
         if token is not None:
             records[token] = {'sealed_account': sealed.decode(), 'expires_at': expires_at,
                               'can_draft': can_draft, 'written': sorted(session.written),
-                              'uncertain': sorted(session.uncertain)}
+                              'uncertain': sorted(session.uncertain), 'sent': sorted(session.sent),
+                              'send_uncertain': sorted(session.send_uncertain)}
         self._write(records)
         self.records = records
 
     def persist(self, session):
-        """Save draft bookkeeping while the mailbox lock is held."""
+        """Save mail operation state while the mailbox lock is held."""
         with self.index_lock:
             self._save(session, session.token, session.sealed_account, session.expires_at, session.can_draft)
 
