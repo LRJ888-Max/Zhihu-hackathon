@@ -1,0 +1,666 @@
+{
+  "demo": true,
+  "_note": "由 F21/import_csv.py 从 CSV 生成，不要手改；改数据请改 CSV 后重新导入。演示数据：款号、价格、成本全部虚构。",
+  "version": "import-2026-12-05-73fa3305",
+  "manifest": {
+    "files": [
+      {
+        "name": "商品目录_演示_2026-12-05.csv",
+        "sha256": "d7e55f655d66bcc195a0b8c7550cdc0c366ae317496c1010802f4fcf76cf62fd",
+        "rows": 12
+      },
+      {
+        "name": "成本_演示_2026-12-05.csv",
+        "sha256": "8ed3971516ce31390c91bfad66f67b6ee1d3fcd21679e620b64d5f9b4bcef131",
+        "rows": 11
+      }
+    ],
+    "imported_by": "演示账号（赛期由队长维护演示目录）",
+    "imported_at": "2026-12-05T20:00:00+08:00",
+    "effective_from": "2026-12-05",
+    "change_summary": "首次导入：12 款演示商品，其中 4 款故意留缺口，用来演示「不能生成确定报价」",
+    "cost_version": "成本_演示_2026-12-05.csv",
+    "items": 12,
+    "blocked": [
+      {
+        "sku": "DEMO-HW02",
+        "blockers": [
+          "商品状态是「待确认」，商品负责人还没确认"
+        ]
+      },
+      {
+        "sku": "DEMO-HT01",
+        "blockers": [
+          "缺成本（成本表里没有这个款号）"
+        ]
+      },
+      {
+        "sku": "DEMO-HT02",
+        "blockers": [
+          "缺起订量"
+        ]
+      },
+      {
+        "sku": "DEMO-CP02",
+        "blockers": [
+          "缺交期"
+        ]
+      }
+    ],
+    "warnings": []
+  },
+  "items": [
+    {
+      "sku": "DEMO-SK01",
+      "name": "演示女士船袜",
+      "name_en": "Demo women's no-show socks",
+      "demo": true,
+      "category": "袜类",
+      "spec": "均码 35–40，12 双/打",
+      "material": "涤纶 80% 棉 20%",
+      "unit": "打",
+      "unit_en": "dozens",
+      "unit_en_one": "dozen",
+      "hs_code_ref": "6115.96",
+      "packing": {
+        "per_carton": 50,
+        "carton_cm": "50×40×35",
+        "gross_kg": 9.5
+      },
+      "stock_status": "现货",
+      "compliance_note": null,
+      "aliases": [
+        "no-show socks",
+        "boat socks"
+      ],
+      "keywords": [
+        "船袜",
+        "女袜"
+      ],
+      "catalog_status": "已确认",
+      "moq_fob": 100,
+      "lead_time": [
+        [
+          1000,
+          15
+        ],
+        [
+          5000,
+          25
+        ],
+        [
+          null,
+          35
+        ]
+      ],
+      "price_basis": "cost",
+      "trade_price_cny": 15.2,
+      "cost_breakdown": {
+        "采购价": 13.2,
+        "包装费": 0.8,
+        "内陆运输": 0.5,
+        "港杂报关": 0.4,
+        "银行及其他": 0.3
+      },
+      "cost_version": "成本_演示_2026-12-05.csv",
+      "cost_source": "演示：虚构数字，不是任何工厂的真实成本"
+    },
+    {
+      "sku": "DEMO-SK02",
+      "name": "演示男士工作袜",
+      "name_en": "Demo men's work socks",
+      "demo": true,
+      "category": "袜类",
+      "spec": "均码 39–44，12 双/打",
+      "material": "棉 75% 涤纶 25%",
+      "unit": "打",
+      "unit_en": "dozens",
+      "unit_en_one": "dozen",
+      "hs_code_ref": "6115.95",
+      "packing": {
+        "per_carton": 40,
+        "carton_cm": "50×40×35",
+        "gross_kg": 11
+      },
+      "stock_status": "现货",
+      "compliance_note": null,
+      "aliases": [
+        "work socks",
+        "crew socks"
+      ],
+      "keywords": [
+        "工作袜",
+        "男袜"
+      ],
+      "catalog_status": "已确认",
+      "moq_fob": 100,
+      "lead_time": [
+        [
+          1000,
+          15
+        ],
+        [
+          5000,
+          25
+        ],
+        [
+          null,
+          35
+        ]
+      ],
+      "price_basis": "cost",
+      "trade_price_cny": 22.9,
+      "cost_breakdown": {
+        "采购价": 20.4,
+        "包装费": 1,
+        "内陆运输": 0.6,
+        "港杂报关": 0.5,
+        "银行及其他": 0.4
+      },
+      "cost_version": "成本_演示_2026-12-05.csv",
+      "cost_source": "演示：虚构数字，不是任何工厂的真实成本"
+    },
+    {
+      "sku": "DEMO-SK03",
+      "name": "演示加厚雪地袜",
+      "name_en": "Demo thermal snow socks",
+      "demo": true,
+      "category": "袜类",
+      "spec": "均码 36–42，12 双/打",
+      "material": "腈纶 70% 涤纶 30%",
+      "unit": "打",
+      "unit_en": "dozens",
+      "unit_en_one": "dozen",
+      "hs_code_ref": "6115.96",
+      "packing": {
+        "per_carton": 25,
+        "carton_cm": "55×45×40",
+        "gross_kg": 10.5
+      },
+      "stock_status": "需排产",
+      "compliance_note": null,
+      "aliases": [
+        "thermal socks",
+        "snow socks"
+      ],
+      "keywords": [
+        "雪地袜",
+        "保暖袜"
+      ],
+      "catalog_status": "已确认",
+      "moq_fob": 50,
+      "lead_time": [
+        [
+          null,
+          30
+        ]
+      ],
+      "price_basis": "cost",
+      "trade_price_cny": 51.8,
+      "cost_breakdown": {
+        "采购价": 48,
+        "包装费": 1.5,
+        "内陆运输": 0.9,
+        "港杂报关": 0.7,
+        "银行及其他": 0.7
+      },
+      "cost_version": "成本_演示_2026-12-05.csv",
+      "cost_source": "演示：虚构数字，不是任何工厂的真实成本"
+    },
+    {
+      "sku": "DEMO-YG01",
+      "name": "演示无缝罗纹瑜伽套装",
+      "name_en": "Demo seamless ribbed yoga set",
+      "demo": true,
+      "category": "运动服",
+      "spec": "S/M/L，长袖短上衣 + 高腰长裤",
+      "material": "锦纶 90% 氨纶 10%",
+      "unit": "套",
+      "unit_en": "sets",
+      "unit_en_one": "set",
+      "hs_code_ref": "6104.23",
+      "packing": {
+        "per_carton": 100,
+        "carton_cm": "60×40×40",
+        "gross_kg": 18
+      },
+      "stock_status": "需排产",
+      "compliance_note": null,
+      "aliases": [
+        "yoga set",
+        "seamless set"
+      ],
+      "keywords": [
+        "瑜伽套装",
+        "瑜伽服"
+      ],
+      "catalog_status": "已确认",
+      "moq_fob": 300,
+      "lead_time": [
+        [
+          1000,
+          20
+        ],
+        [
+          null,
+          35
+        ]
+      ],
+      "fob_tiers": {
+        "USD": [
+          {
+            "min": 300,
+            "price": 7.9
+          },
+          {
+            "min": 1000,
+            "price": 7.5
+          },
+          {
+            "min": 3000,
+            "price": 7.1
+          }
+        ]
+      },
+      "price_basis": "cost",
+      "trade_price_cny": 40.7,
+      "cost_breakdown": {
+        "采购价": 38,
+        "包装费": 1.2,
+        "内陆运输": 0.5,
+        "港杂报关": 0.4,
+        "银行及其他": 0.6
+      },
+      "cost_version": "成本_演示_2026-12-05.csv",
+      "cost_source": "演示：虚构数字，不是任何工厂的真实成本"
+    },
+    {
+      "sku": "DEMO-YG02",
+      "name": "演示无缝骑行短裤",
+      "name_en": "Demo seamless biker shorts",
+      "demo": true,
+      "category": "运动服",
+      "spec": "S/M/L，五分长度",
+      "material": "锦纶 90% 氨纶 10%",
+      "unit": "件",
+      "unit_en": "pcs",
+      "unit_en_one": "pc",
+      "hs_code_ref": "6104.63",
+      "packing": {
+        "per_carton": 200,
+        "carton_cm": "60×40×35",
+        "gross_kg": 15
+      },
+      "stock_status": "现货",
+      "compliance_note": null,
+      "aliases": [
+        "biker shorts",
+        "cycling shorts"
+      ],
+      "keywords": [
+        "骑行短裤",
+        "五分裤"
+      ],
+      "catalog_status": "已确认",
+      "moq_fob": 500,
+      "lead_time": [
+        [
+          1000,
+          20
+        ],
+        [
+          null,
+          35
+        ]
+      ],
+      "price_basis": "cost",
+      "trade_price_cny": 10.45,
+      "cost_breakdown": {
+        "采购价": 9.8,
+        "包装费": 0.3,
+        "内陆运输": 0.12,
+        "港杂报关": 0.1,
+        "银行及其他": 0.13
+      },
+      "cost_version": "成本_演示_2026-12-05.csv",
+      "cost_source": "演示：虚构数字，不是任何工厂的真实成本"
+    },
+    {
+      "sku": "DEMO-HW01",
+      "name": "演示毛绒套热水袋 2000ml",
+      "name_en": "Demo plush-cover hot water bottle 2000ml",
+      "demo": true,
+      "category": "热水袋",
+      "spec": "2000ml，橡胶内胆 + 毛绒外套",
+      "material": "橡胶，外套涤纶毛绒",
+      "unit": "个",
+      "unit_en": "pcs",
+      "unit_en_one": "pc",
+      "hs_code_ref": "4014.90",
+      "packing": {
+        "per_carton": 40,
+        "carton_cm": "60×45×40",
+        "gross_kg": 16
+      },
+      "stock_status": "现货",
+      "compliance_note": "出口前按目的国要求确认热水袋适用标准（待业务确认）",
+      "aliases": [
+        "hot water bottle",
+        "hot water bag"
+      ],
+      "keywords": [
+        "热水袋",
+        "暖水袋"
+      ],
+      "catalog_status": "已确认",
+      "moq_fob": 500,
+      "lead_time": [
+        [
+          null,
+          25
+        ]
+      ],
+      "price_basis": "cost",
+      "trade_price_cny": 9.65,
+      "cost_breakdown": {
+        "采购价": 8.6,
+        "包装费": 0.6,
+        "内陆运输": 0.2,
+        "港杂报关": 0.15,
+        "银行及其他": 0.1
+      },
+      "cost_version": "成本_演示_2026-12-05.csv",
+      "cost_source": "演示：虚构数字，不是任何工厂的真实成本"
+    },
+    {
+      "sku": "DEMO-HW02",
+      "name": "演示小熊造型热水袋 1000ml",
+      "name_en": "Demo bear-shaped hot water bottle 1000ml",
+      "demo": true,
+      "category": "热水袋",
+      "spec": "1000ml，橡胶内胆 + 小熊外套",
+      "material": "橡胶，外套涤纶毛绒",
+      "unit": "个",
+      "unit_en": "pcs",
+      "unit_en_one": "pc",
+      "hs_code_ref": "4014.90",
+      "packing": {
+        "per_carton": 60,
+        "carton_cm": "60×45×40",
+        "gross_kg": 15
+      },
+      "stock_status": "需排产",
+      "compliance_note": null,
+      "aliases": [
+        "bear hot water bottle"
+      ],
+      "keywords": [
+        "小熊热水袋"
+      ],
+      "catalog_status": "待确认",
+      "moq_fob": 500,
+      "lead_time": [
+        [
+          null,
+          25
+        ]
+      ],
+      "price_basis": "cost",
+      "trade_price_cny": 7.8,
+      "cost_breakdown": {
+        "采购价": 6.9,
+        "包装费": 0.5,
+        "内陆运输": 0.18,
+        "港杂报关": 0.12,
+        "银行及其他": 0.1
+      },
+      "cost_version": "成本_演示_2026-12-05.csv",
+      "cost_source": "演示：虚构数字，不是任何工厂的真实成本",
+      "blockers": [
+        "商品状态是「待确认」，商品负责人还没确认"
+      ]
+    },
+    {
+      "sku": "DEMO-HT01",
+      "name": "演示长毛护耳雷锋帽",
+      "name_en": "Demo faux-fur trapper hat",
+      "demo": true,
+      "category": "帽子",
+      "spec": "均码，护耳可翻折",
+      "material": "涤纶仿毛",
+      "unit": "顶",
+      "unit_en": "pcs",
+      "unit_en_one": "pc",
+      "hs_code_ref": "6505.00",
+      "packing": {
+        "per_carton": 100,
+        "carton_cm": "60×50×45",
+        "gross_kg": 12
+      },
+      "stock_status": "需排产",
+      "compliance_note": null,
+      "aliases": [
+        "trapper hat",
+        "ushanka hat"
+      ],
+      "keywords": [
+        "雷锋帽",
+        "护耳帽"
+      ],
+      "catalog_status": "已确认",
+      "moq_fob": 300,
+      "lead_time": [
+        [
+          null,
+          30
+        ]
+      ],
+      "blockers": [
+        "缺成本（成本表里没有这个款号）"
+      ]
+    },
+    {
+      "sku": "DEMO-HT02",
+      "name": "演示针织毛线帽",
+      "name_en": "Demo knitted beanie",
+      "demo": true,
+      "category": "帽子",
+      "spec": "均码，翻边",
+      "material": "腈纶 100%",
+      "unit": "顶",
+      "unit_en": "pcs",
+      "unit_en_one": "pc",
+      "hs_code_ref": "6505.00",
+      "packing": {
+        "per_carton": 300,
+        "carton_cm": "60×45×40",
+        "gross_kg": 11
+      },
+      "stock_status": "现货",
+      "compliance_note": null,
+      "aliases": [
+        "knitted beanie",
+        "beanie hat"
+      ],
+      "keywords": [
+        "毛线帽",
+        "针织帽"
+      ],
+      "catalog_status": "已确认",
+      "lead_time": [
+        [
+          1000,
+          15
+        ],
+        [
+          null,
+          25
+        ]
+      ],
+      "price_basis": "cost",
+      "trade_price_cny": 3.55,
+      "cost_breakdown": {
+        "采购价": 3.1,
+        "包装费": 0.2,
+        "内陆运输": 0.1,
+        "港杂报关": 0.08,
+        "银行及其他": 0.07
+      },
+      "cost_version": "成本_演示_2026-12-05.csv",
+      "cost_source": "演示：虚构数字，不是任何工厂的真实成本",
+      "blockers": [
+        "缺起订量"
+      ]
+    },
+    {
+      "sku": "DEMO-CP01",
+      "name": "演示真空保温杯 500ml",
+      "name_en": "Demo vacuum insulated tumbler 500ml",
+      "demo": true,
+      "category": "杯具",
+      "spec": "500ml，304 不锈钢双层真空",
+      "material": "不锈钢",
+      "unit": "个",
+      "unit_en": "pcs",
+      "unit_en_one": "pc",
+      "hs_code_ref": "9617.00",
+      "packing": {
+        "per_carton": 50,
+        "carton_cm": "55×45×40",
+        "gross_kg": 17.5
+      },
+      "stock_status": "现货",
+      "compliance_note": "食品接触材料：按目的国要求提供检测报告（待业务确认）",
+      "aliases": [
+        "vacuum tumbler",
+        "insulated cup"
+      ],
+      "keywords": [
+        "保温杯",
+        "真空杯"
+      ],
+      "catalog_status": "已确认",
+      "moq_fob": 500,
+      "lead_time": [
+        [
+          2000,
+          20
+        ],
+        [
+          null,
+          30
+        ]
+      ],
+      "price_basis": "cost",
+      "trade_price_cny": 19.5,
+      "cost_breakdown": {
+        "采购价": 17.5,
+        "包装费": 1.2,
+        "内陆运输": 0.3,
+        "港杂报关": 0.25,
+        "银行及其他": 0.25
+      },
+      "cost_version": "成本_演示_2026-12-05.csv",
+      "cost_source": "演示：虚构数字，不是任何工厂的真实成本"
+    },
+    {
+      "sku": "DEMO-CP02",
+      "name": "演示陶瓷马克杯 350ml",
+      "name_en": "Demo stoneware mug 350ml",
+      "demo": true,
+      "category": "杯具",
+      "spec": "350ml，单色釉",
+      "material": "炻瓷",
+      "unit": "个",
+      "unit_en": "pcs",
+      "unit_en_one": "pc",
+      "hs_code_ref": "6912.00",
+      "packing": {
+        "per_carton": 48,
+        "carton_cm": "50×40×35",
+        "gross_kg": 14
+      },
+      "stock_status": "需排产",
+      "compliance_note": "食品接触材料：按目的国要求提供检测报告（待业务确认）",
+      "aliases": [
+        "ceramic mug",
+        "coffee mug"
+      ],
+      "keywords": [
+        "马克杯",
+        "陶瓷杯"
+      ],
+      "catalog_status": "已确认",
+      "moq_fob": 1000,
+      "price_basis": "cost",
+      "trade_price_cny": 5.45,
+      "cost_breakdown": {
+        "采购价": 4.5,
+        "包装费": 0.6,
+        "内陆运输": 0.15,
+        "港杂报关": 0.1,
+        "银行及其他": 0.1
+      },
+      "cost_version": "成本_演示_2026-12-05.csv",
+      "cost_source": "演示：虚构数字，不是任何工厂的真实成本",
+      "blockers": [
+        "缺交期"
+      ]
+    },
+    {
+      "sku": "DEMO-BL01",
+      "name": "演示法兰绒毯 150×200cm",
+      "name_en": "Demo flannel fleece blanket 150x200cm",
+      "demo": true,
+      "category": "家纺",
+      "spec": "150×200cm，单层",
+      "material": "涤纶 100%",
+      "unit": "条",
+      "unit_en": "pcs",
+      "unit_en_one": "pc",
+      "hs_code_ref": "6301.40",
+      "packing": {
+        "per_carton": 20,
+        "carton_cm": "60×50×50",
+        "gross_kg": 19
+      },
+      "stock_status": "现货",
+      "compliance_note": null,
+      "aliases": [
+        "fleece blanket",
+        "flannel blanket"
+      ],
+      "keywords": [
+        "法兰绒毯",
+        "毛毯"
+      ],
+      "catalog_status": "已确认",
+      "moq_fob": 300,
+      "lead_time": [
+        [
+          1000,
+          20
+        ],
+        [
+          5000,
+          30
+        ],
+        [
+          null,
+          40
+        ]
+      ],
+      "price_basis": "cost",
+      "trade_price_cny": 24,
+      "cost_breakdown": {
+        "采购价": 21,
+        "包装费": 1.5,
+        "内陆运输": 0.6,
+        "港杂报关": 0.4,
+        "银行及其他": 0.5
+      },
+      "cost_version": "成本_演示_2026-12-05.csv",
+      "cost_source": "演示：虚构数字，不是任何工厂的真实成本"
+    }
+  ]
+}

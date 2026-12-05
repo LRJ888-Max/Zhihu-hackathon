@@ -9,12 +9,15 @@ gate.py —— F21 报价引擎场景门禁。跑法（在 demo/ 目录）：pyt
 """
 import ast
 import copy
+import csv
 import decimal
 import json
 import os
+import re
 import socket
 import sys
-from datetime import date, datetime
+import tempfile
+from datetime import date, datetime, timedelta
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -337,7 +340,7 @@ scenario("q-002", "报价单五要素齐全（款号/数量/单价币种/FOB 港
 
 def q003():
     c = confirmed()
-    ref = Q.order_ref(c)
+    ref = Q.order_ref(c, today=D0)
     A(ref["quote_id"] == "INQ-DEMO-001/v1" and ref["params_hash"] == c["params"]["hash"], ref)
     raises(lambda: Q.confirm_quote(c, "业务员B", now=D0), "已经确认")
     c2 = copy.deepcopy(c)
@@ -425,6 +428,175 @@ def x004():
     A(not any(w in src.lower() for w in ("openai", "anthropic", "deepseek", "ollama", "urllib", "requests")), "出现模型 / 网络字样")
     A(NET_ATTEMPTS == [], NET_ATTEMPTS)
 scenario("x-004", "不调模型、不联网：只导入标准库计算模块，门禁全程零网络尝试", x004)
+
+
+# ── C 导入的演示目录（data/ 下的 CSV → catalog.import.json，成本口径参数）──
+import import_csv as IC  # noqa: E402
+
+COSTP = os.path.join(HERE, "params", "demo-cost-2026-12.json")
+ICAT = os.path.join(HERE, "data", "catalog.import.json")
+AT = datetime(2026, 12, 4, 10, 0)
+
+
+def ic(query, qty, **kw):
+    kw.setdefault("params", COSTP)
+    kw.setdefault("catalog", ICAT)
+    return cq(query, qty, **kw)
+
+
+def _imports(path):
+    mods = set()
+    for node in ast.walk(ast.parse(open(path, encoding="utf-8").read())):
+        if isinstance(node, ast.Import):
+            mods |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            mods.add((node.module or "").split(".")[0])
+    return mods
+
+
+def c001():
+    cat = IC.import_catalog(IC.DEMO_CATALOG, IC.DEMO_COST, **IC.DEMO_META)
+    A(len(cat["items"]) == 12 and cat["demo"] is True and all(it["demo"] for it in cat["items"]), len(cat["items"]))
+    blocked = {b["sku"]: b["blockers"] for b in cat["manifest"]["blocked"]}
+    A(set(blocked) == {"DEMO-HW02", "DEMO-HT01", "DEMO-HT02", "DEMO-CP02"}, blocked)
+    A("待确认" in blocked["DEMO-HW02"][0] and "缺成本" in blocked["DEMO-HT01"][0]
+      and blocked["DEMO-HT02"] == ["缺起订量"] and blocked["DEMO-CP02"] == ["缺交期"], blocked)
+    A(all(it.get("trade_price_cny") or it.get("blockers") for it in cat["items"]), "没缺口的款都要有成本")
+    m = cat["manifest"]
+    A(all(len(f["sha256"]) == 64 and f["rows"] > 0 for f in m["files"]) and m["imported_by"] and m["imported_at"]
+      and m["effective_from"] == "2026-12-05" and m["change_summary"] and m["warnings"] == [], m)
+    A(cat["version"].startswith("import-2026-12-05-"), cat["version"])
+    A(json.load(open(ICAT, encoding="utf-8")) == json.loads(IC._dump(cat)), "catalog.import.json 和 CSV 不同步")
+    Q.validate_catalog(cat)
+scenario("c-001", "导入演示 CSV：12 款，4 款缺口按款记下（未确认 / 缺成本 / 缺起订量 / 缺交期），导入记录齐全，JSON 与 CSV 同步", c001)
+
+def c002():
+    cat_rows = list(csv.reader(open(IC.DEMO_CATALOG, encoding="utf-8-sig")))
+    cost_rows = list(csv.reader(open(IC.DEMO_COST, encoding="utf-8-sig")))
+    ch, cr, kh, kr = cat_rows[0], cat_rows[1:], cost_rows[0], cost_rows[1:]
+    lead_i, total_i, pack_i = ch.index("交期表"), kh.index("成本合计"), kh.index("包装费")
+    with tempfile.TemporaryDirectory() as d:
+        def write(name, head, rows):
+            p = os.path.join(d, name)
+            with open(p, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(head)
+                w.writerows(rows)
+            return p
+
+        def bad(cat_r, cost_r, *words, cat_h=ch):
+            try:
+                IC.import_catalog(write("c.csv", cat_h, cat_r), write("k.csv", kh, cost_r), **IC.DEMO_META)
+            except IC.CatalogImportError as e:
+                A(all(w in str(e) for w in words), f"{words}：{e}")
+                return
+            raise AssertionError(f"应该整批拒绝：{words}")
+
+        bad(cr + [cr[0]], kr, "重复")
+        k = [list(r) for r in kr]
+        k[0][total_i] = "99.99"
+        bad(cr, k, "对不上")
+        k = [list(r) for r in kr]
+        k[0][pack_i] = ""
+        bad(cr, k, "不能留空")
+        c = [list(r) for r in cr]
+        c[0][lead_i] = "1000:15|5000:25"
+        bad(c, kr, "交期表")
+        bad([r[:-1] for r in cr], kr, "缺列", cat_h=ch[:-1])
+        meta = dict(IC.DEMO_META, imported_by=" ")
+        try:
+            IC.import_catalog(IC.DEMO_CATALOG, IC.DEMO_COST, **meta)
+            raise AssertionError("缺导入人应拒绝")
+        except IC.CatalogImportError as e:
+            A("导入人" in str(e), str(e))
+scenario("c-002", "格式错误整批拒绝：款号重复、成本合计对不上、成本明细留空、交期表没有 * 段、缺列、缺导入人", c002)
+
+def c003():
+    for sku in ("DEMO-HW02", "DEMO-HT01", "DEMO-HT02", "DEMO-CP02"):
+        q = ic(sku, 1000)
+        A(q["status"] == "needs_human" and q["unit_price"] is None and q["total"] is None, (sku, q["status"]))
+        A("item_blocked" in {i["code"] for i in q["issues"]}, (sku, q["issues"]))
+        raises(lambda: Q.confirm_quote(q, "审批人B", now=AT), "不能确认")
+scenario("c-003", "有缺口的款：转人工、不给任何价格、不能确认", c003)
+
+def c004():
+    q = ic("DEMO-SK01", 1200)
+    A(q["status"] == "draft" and q["unit_price"] == "2.61" and q["total"] == "3132.00", (q["unit_price"], q["total"]))
+    A(q["unit_zh"] == "打" and q["tier"]["label_zh"] == "100 打起", q["tier"])
+    ex = "\n".join(q["explanation"])
+    A("成本合计 15.2 元" in ex and "成本明细（成本_演示_2026-12-05.csv" in ex, ex)
+    c = Q.confirm_quote(q, "审批人B", now=AT)
+    zh, en = Q.quote_sheet_text(c, "zh"), Q.quote_sheet_text(c, "en")
+    A("数量：1,200 打" in zh and "USD 2.61 / 打" in zh and "1,200 dozens" in en and "/ dozen" in en, zh)
+    A(not any(w in zh + en for w in ("15.2", "13.2", "成本", "采购")), "报价单不能带成本")
+    A(Q.verify_quote(c) == [] and Q.price_guard(zh, c)["ok"], "快照重算、报价单过守门")
+scenario("c-004", "成本口径：单价 = 成本合计 × 利润系数 × 档位 ÷ 汇率；计价单位（打）进报价单；报价单不带成本", c004)
+
+def c005():
+    q = ic("DEMO-CP01", 10000)
+    A(q["status"] == "needs_human" and q["unit_price"] is None, q["status"])
+    msg = next(i["msg"] for i in q["issues"] if i["code"] == "below_margin")
+    A("毛利下限" in msg and "审批" in msg, msg)
+    A(ic("DEMO-CP01", 5000)["status"] == "draft", "5000 件档毛利够")
+    p = Q.load_params(COSTP)
+    p.pop("min_margin")
+    A(ic("DEMO-CP01", 10000, params=p)["status"] == "draft", "不设毛利下限时不拦")
+    A(ic("DEMO-YG01", 3000)["status"] == "draft", "自带阶梯价的款不按成本拦")
+scenario("c-005", "毛利下限：大单档跌破下限 → 不给价、转有审批权限的人；不设下限不拦", c005)
+
+def c006():
+    q = ic("DEMO-BL01", 6000)
+    A(q["lead_time_days"] == 40 and q["lead_time_rule"].startswith("该款交期表"), q["lead_time_rule"])
+    A(ic("DEMO-BL01", 800)["lead_time_days"] == 20 and ic("DEMO-SK03", 300)["lead_time_days"] == 30, "单款交期")
+    A(cq()["lead_time_rule"].startswith("数量"), "没有单款交期表时用参数交期")
+scenario("c-006", "单款交期表优先于参数交期", c006)
+
+def c007():
+    q = ic("DEMO-YG01", 1000, currency="EUR")
+    A(q["status"] == "needs_human" and "tiers_currency_missing" in {i["code"] for i in q["issues"]}, q["issues"])
+    q = ic("DEMO-YG01", 1000)
+    A(q["unit_price"] == "7.50" and q["tier"]["label_zh"] == "1,000 套起", q["tier"])
+scenario("c-007", "自带美元阶梯价的款：按阶梯取价；换欧元报价转人工，不换算", c007)
+
+def c008():
+    banned = re.compile(r"Lifong|立丰|Lolawe|店小力|dianxiaoli|美辉|F30", re.I)
+    for name in sorted(os.listdir(os.path.join(HERE, "data"))):
+        A(not banned.search(open(os.path.join(HERE, "data", name), encoding="utf-8-sig").read()), f"{name} 出现不该出现的名字")
+    cat = json.load(open(ICAT, encoding="utf-8"))
+    A(all(it["sku"].startswith("DEMO-") and it["name"].startswith("演示") for it in cat["items"]), "款号、品名都要标演示")
+    A(_imports(os.path.join(HERE, "import_csv.py")) <= {"csv", "hashlib", "io", "json", "os", "re", "sys", "decimal", "quote"},
+      "导入脚本只用标准库")
+scenario("c-008", "演示数据自检：不出现真实客户或项目名，款号和品名都标演示；导入脚本只用标准库", c008)
+
+
+# ── A 创建人与审批人分开 / 过期报价不能转订单 / 毛利下限参数 ──
+def a001():
+    q = cq(created_by="acct-sales-01")
+    A(q["created_by"] == "acct-sales-01" and q["inputs"]["created_by"] == "acct-sales-01", q["created_by"])
+    raises(lambda: Q.confirm_quote(q, "acct-sales-01", now=AT), "创建人")
+    c = Q.confirm_quote(q, "acct-approver-02", now=AT)
+    A(c["confirmed_by"] == "acct-approver-02" and Q.verify_quote(c) == [], c["confirmed_by"])
+    A(cq()["created_by"] is None and "created_by" not in cq()["inputs"], "不传就不记，旧快照不变")
+    raises(lambda: cq(created_by="  "), "created_by")
+scenario("a-001", "创建人不能确认自己的报价；另一账号可以；创建人进快照", a001)
+
+def a002():
+    c = confirmed()
+    vu = date.fromisoformat(c["valid_until"])
+    A(Q.order_ref(c, today=vu)["quote_id"] == c["quote_id"], "有效期最后一天还能转订单")
+    raises(lambda: Q.order_ref(c, today=vu + timedelta(days=1)), "有效期", "转订单")
+scenario("a-002", "报价过了有效期不能直接转订单", a002)
+
+def a003():
+    p = Q.load_params(COSTP)
+    for bad in (-0.01, 1, "x", True):
+        try:
+            Q.validate_params(dict(p, min_margin=bad))
+        except Q.ParamsError as e:
+            A("min_margin" in str(e), str(e))
+            continue
+        raise AssertionError(f"min_margin={bad!r} 应该拒绝")
+scenario("a-003", "参数守门：毛利下限必须在 [0, 1) 内", a003)
 
 
 # ── 可选：F20 真实市场数据存在时做结构检查 ──

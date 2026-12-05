@@ -40,7 +40,7 @@ _ROUNDING_MODES = {"ROUND_HALF_UP": ROUND_HALF_UP}
 # 出现任何一条，报价不给数字，必须人工处理
 _HUMAN_CODES = {"unknown_item", "ambiguous_item", "missing_quantity", "incoterm_unsupported", "port_unsupported",
                 "currency_unsupported", "params_out_of_window", "fx_unavailable", "fx_pair_mismatch",
-                "fx_future_dated", "tiers_currency_missing"}
+                "fx_future_dated", "tiers_currency_missing", "item_blocked", "below_margin"}
 # 确认时追加的字段；比对重算结果时跳过
 _CONFIRM_KEYS = ("status", "computed_status", "confirmed", "confirmed_by", "confirmed_at", "risk_ack", "seal")
 _FX_RAW_KEYS = ("pair", "base", "quote", "rate", "display", "as_of", "source", "data_version", "source_file")
@@ -199,7 +199,30 @@ def validate_params(p):
     if not (isinstance(st, dict) and isinstance(st.get("credited_on_order", False), bool)
             and st.get("courier_paid_by", "buyer") in ("buyer", "seller")):
         raise ParamsError("sample_terms 格式应为 {credited_on_order: true/false, courier_paid_by: buyer/seller}")
+    if "min_margin" in p:
+        mm = _num(p["min_margin"], "min_margin", ParamsError)
+        if not (Decimal(0) <= mm < Decimal(1)):
+            raise ParamsError("参数 min_margin 必须在 [0, 1) 内，例如 0.06 表示售价不低于成本的 1.06 倍")
     return p
+
+
+def _check_lead_table(lt, what, err):
+    """交期表 [[数量上限, 天数], …, [null, 天数]]：上限严格递增、天数不随数量变少、只有最后一行上限为 null。"""
+    if not isinstance(lt, list) or not lt:
+        raise err(f"{what} 必须是非空列表")
+    prev_cap, prev_days = 0, 0
+    for i, row in enumerate(lt):
+        last = i == len(lt) - 1
+        if not (isinstance(row, list) and len(row) == 2 and _is_int(row[1], 1)):
+            raise err(f"{what} 行格式应为 [数量上限, 天数]：{row!r}")
+        cap, days = row
+        if last != (cap is None):
+            raise err(f"{what} 只有最后一行的数量上限是 null")
+        if cap is not None and not (_is_int(cap, 1) and cap > prev_cap):
+            raise err(f"{what} 数量上限必须严格递增")
+        if days < prev_days:
+            raise err(f"{what} 天数不能随数量变少")
+        prev_cap, prev_days = (cap or prev_cap), days
 
 
 def _sample_terms(params):
@@ -245,11 +268,32 @@ def validate_catalog(cat):
         if key in seen:
             raise CatalogError(f"目录里 sku 重复：{it['sku']}")
         seen.add(key)
+        blockers = it.get("blockers", [])
+        if not isinstance(blockers, list) or not all(isinstance(b, str) and b.strip() for b in blockers):
+            raise CatalogError(f"{it['sku']} 的 blockers 必须是文字列表（每条写明缺什么）")
         tiers = it.get("fob_tiers")
-        if "trade_price_cny" not in it and not tiers:
+        if "trade_price_cny" not in it and not tiers and not blockers:
             raise CatalogError(f"{it['sku']} 既没有 trade_price_cny 也没有 fob_tiers，算不出价")
         if "trade_price_cny" in it and _num(it["trade_price_cny"], f"{it['sku']} 拿货价", CatalogError) <= 0:
             raise CatalogError(f"{it['sku']} 拿货价必须大于 0")
+        if it.get("price_basis", "purchase") not in ("purchase", "cost"):
+            raise CatalogError(f"{it['sku']} 的 price_basis 只能是 purchase（拿货价）或 cost（成本合计）")
+        cb = it.get("cost_breakdown")
+        if cb is not None:
+            if not isinstance(cb, dict) or not cb:
+                raise CatalogError(f"{it['sku']} 的 cost_breakdown 必须是非空的 {{项目: 金额}}")
+            parts = [_num(v, f"{it['sku']} 成本明细 {k}", CatalogError) for k, v in cb.items()]
+            if any(v < 0 for v in parts):
+                raise CatalogError(f"{it['sku']} 成本明细不能为负")
+            if "trade_price_cny" in it and sum(parts) != _num(it["trade_price_cny"], f"{it['sku']} 成本合计", CatalogError):
+                raise CatalogError(f"{it['sku']} 成本合计 {it['trade_price_cny']} 和明细之和 {sum(parts)} 对不上")
+        if it.get("price_basis") == "cost" and "trade_price_cny" in it and cb is None:
+            raise CatalogError(f"{it['sku']} 按成本合计计价时必须带 cost_breakdown")
+        if "lead_time" in it:
+            _check_lead_table(it["lead_time"], f"{it['sku']} 的 lead_time", CatalogError)
+        for k in ("unit", "unit_en", "unit_en_one"):
+            if k in it and (not isinstance(it[k], str) or not it[k].strip()):
+                raise CatalogError(f"{it['sku']} 的 {k} 必须是非空文字")
         if tiers:
             if not isinstance(tiers, dict):
                 raise CatalogError(f"{it['sku']} 的 fob_tiers 应为 {{币种: [{{min, price}}]}}")
@@ -456,6 +500,7 @@ def moq_of(item, params):
 def _unit_price(item, qty, ccy, params, rate, quant, moq):
     """单价：SKU 自带该币种 FOB 阶梯价就用它；否则 拿货价 × 加价系数 × 数量档系数 ÷ 汇率。
     返回 (单价, 未取整值, 档位, 算式) 或 None（SKU 有阶梯价但没有这个币种）。"""
+    uz, ue = item.get("unit") or "件", item.get("unit_en") or "pcs"
     tiers = item.get("fob_tiers")
     if tiers:
         rows = tiers.get(ccy)
@@ -469,8 +514,8 @@ def _unit_price(item, qty, ccy, params, rate, quant, moq):
         raw = Decimal(str(best["price"]))
         unit = raw.quantize(quant, rounding=ROUND_HALF_UP)
         tier = {"source": "sku.fob_tiers", "min_qty": best["min"], "factor": None,
-                "label": f"{best['min']:,}+ pcs", "label_zh": f"{best['min']:,} 件起"}
-        formula = f"该款自带 {ccy} FOB 阶梯价：{best['min']:,} 件起 {ccy} {raw} → 单价 {ccy} {unit}"
+                "label": f"{best['min']:,}+ {ue}", "label_zh": f"{best['min']:,} {uz}起"}
+        formula = f"该款自带 {ccy} FOB 阶梯价：{best['min']:,} {uz}起 {ccy} {raw} → 单价 {ccy} {unit}"
         return unit, raw, tier, formula
     trade = Decimal(str(item["trade_price_cny"]))
     uplift = Decimal(str(params["fob_uplift"]))
@@ -481,8 +526,9 @@ def _unit_price(item, qty, ccy, params, rate, quant, moq):
     raw = trade * uplift * factor / rate
     unit = raw.quantize(quant, rounding=ROUND_HALF_UP)
     tier = {"source": "params.tier_discounts", "min_qty": min_qty, "factor": format(factor, "f"),
-            "label": f"{min_qty:,}+ pcs", "label_zh": f"{min_qty:,} 件起"}
-    formula = (f"单价 = 拿货价 {trade} 元 × 加价系数 {uplift} × 数量档系数 {factor}（{min_qty:,} 件起）"
+            "label": f"{min_qty:,}+ {ue}", "label_zh": f"{min_qty:,} {uz}起"}
+    basis = "成本合计" if item.get("price_basis") == "cost" else "拿货价"
+    formula = (f"单价 = {basis} {trade} 元 × 加价系数 {uplift} × 数量档系数 {factor}（{min_qty:,} {uz}起）"
                f" ÷ 汇率 {rate} = {raw.quantize(Decimal('1e-6'))}… → ROUND_HALF_UP 保留 {-quant.as_tuple().exponent} 位 = {ccy} {unit}")
     return unit, raw, tier, formula
 
@@ -521,6 +567,9 @@ def _build_inner(inputs, lookup, item, params, fx, fx_error, tax):
         add("unknown_item", f"目录里找不到「{lookup['query']}」，请人工确认款号")
     elif len(lookup["matched"]) > 1:
         add("ambiguous_item", f"「{lookup['query']}」同时命中 {'、'.join(lookup['matched'])}，请先和买家确认是哪一款")
+    elif item and item.get("blockers"):
+        add("item_blocked", f"{item['sku']} 不能生成确定报价：{'；'.join(item['blockers'])}。请商品或成本负责人补齐后重新导入")
+    uz = (item or {}).get("unit") or "件"
     # 2 数量
     qty = inputs["quantity"]
     qty_ok = _is_int(qty, 1)
@@ -575,9 +624,18 @@ def _build_inner(inputs, lookup, item, params, fx, fx_error, tax):
                                           f"{'、'.join(sorted(item['fob_tiers']))}），换币种要人工定价")
         else:
             unit, raw, tier, formula = got
+            mm = params.get("min_margin")
+            if mm is not None and item.get("price_basis") == "cost" and not item.get("fob_tiers"):
+                cost = Decimal(str(item["trade_price_cny"]))
+                floor = cost * (1 + Decimal(str(mm)))
+                got_cny = unit * Decimal(fx["rate"])
+                if got_cny < floor:
+                    add("below_margin", f"{qty:,} {uz}这一档单价 {ccy} {unit} 折合人民币 {got_cny.quantize(Decimal('0.01'))} 元，"
+                                        f"低于成本合计 {cost} 元 ×（1 + 毛利下限 {mm}）= {floor.quantize(Decimal('0.01'))} 元："
+                                        f"超出业务员权限，需要有价格审批权限的人决定")
     moq_ok = (qty >= moq) if (item and qty_ok) else None
     if moq_ok is False:
-        add("below_moq", f"{qty:,} 件低于起订量 {moq:,} 件：可以先走样品单，或按起订量报")
+        add("below_moq", f"{qty:,} {uz}低于起订量 {moq:,} {uz}：可以先走样品单，或按起订量报")
 
     codes = {i["code"] for i in issues}
     if codes & _HUMAN_CODES:
@@ -593,7 +651,10 @@ def _build_inner(inputs, lookup, item, params, fx, fx_error, tax):
     if status == "needs_human":
         unit = raw = tier = formula = None
     else:
-        lead_days, lead_rule = _lead(max(qty, moq), params)
+        own_lead = item.get("lead_time")
+        lead_days, lead_rule = _lead(max(qty, moq), {"lead_time": own_lead} if own_lead else params)
+        if own_lead:
+            lead_rule = f"该款交期表：{lead_rule}"
         if status == "below_moq":
             m_unit, _, m_tier, _ = _unit_price(item, moq, ccy, params, Decimal(fx["rate"]), quant, moq)
             moq_option = {"quantity": moq, "unit_price": format(m_unit, "f"), "tier": m_tier,
@@ -614,18 +675,21 @@ def _build_inner(inputs, lookup, item, params, fx, fx_error, tax):
     if item:
         ex.append(f"款：{item['sku']} {item['name']}（按{lookup['how']}找到{'；演示商品，虚构' if demo else ''}）")
     if qty_ok and item:
-        ex.append(f"数量 {qty:,} 件；起订量 {moq:,} 件（{'该款单独设定' if item.get('moq_fob') else '参数默认'}）："
+        ex.append(f"数量 {qty:,} {uz}；起订量 {moq:,} {uz}（{'该款单独设定' if item.get('moq_fob') else '参数默认'}）："
                   f"{'满足' if moq_ok else '不满足'}")
+    if item and item.get("cost_breakdown") and status != "needs_human":
+        parts = " + ".join(f"{k} {v}" for k, v in item["cost_breakdown"].items())
+        ex.append(f"成本明细（{item.get('cost_version') or '未标版本'}，内部数据不外发）：{parts} = {item['trade_price_cny']} 元/{uz}")
     if formula:
         ex.append(formula)
     if total is not None:
         ex.append(f"合计 = {unit} × {qty:,} = {ccy} {_fmt(total, places)}")
     if moq_option:
-        ex.append(f"按起订量 {moq:,} 件报：单价 {ccy} {moq_option['unit_price']}，合计 {ccy} {_fmt(moq_option['total'], places)}")
+        ex.append(f"按起订量 {moq:,} {uz}报：单价 {ccy} {moq_option['unit_price']}，合计 {ccy} {_fmt(moq_option['total'], places)}")
     if status != "needs_human":
         ex.append(f"贸易条件 {incoterm} {port}" + ("（买家没指定港口，按默认港口报，其他港口也可以）" if port_defaulted else ""))
         ex.append(f"交期约 {lead_days} 天（{lead_rule}"
-                  f"{f'，按起订量 {moq:,} 件估' if moq_ok is False else ''}），定金到账且样品/图稿确认后起算，不承诺具体日期")
+                  f"{f'，按起订量 {moq:,} {uz}估' if moq_ok is False else ''}），定金到账且样品/图稿确认后起算，不承诺具体日期")
     ex.append(f"打样：样品费 {sample['currency']} {sample['fee']}/件，{sample['lead_days']} 天出样，{sample['note']}（来自参数 sample_terms）")
     if fx_view:
         ex.append(f"汇率：{fx_view['display']}（{fx_view['source']['name']}，{fx_view['as_of']}，"
@@ -657,6 +721,10 @@ def _build_inner(inputs, lookup, item, params, fx, fx_error, tax):
         "quantity": qty if qty_ok else None,
         "moq": moq if item else None,
         "moq_ok": moq_ok,
+        "unit_zh": uz,
+        "unit_en": (item or {}).get("unit_en") or "pcs",
+        "unit_en_one": (item or {}).get("unit_en_one") or "pc",
+        "created_by": inputs.get("created_by"),
         "incoterm": incoterm,
         "port": port,
         "port_defaulted": port_defaulted,
@@ -695,13 +763,17 @@ def _build_inner(inputs, lookup, item, params, fx, fx_error, tax):
 
 # ─────────────────────────────────────────────── 对外接口
 def compute_quote(inquiry_id, query, quantity, *, destination=None, port=None, incoterm="FOB", currency=None,
-                  params=None, catalog=None, fx=None, markets_path=DEFAULT_MARKETS_PATH, today=None, quote_version=1):
+                  params=None, catalog=None, fx=None, markets_path=DEFAULT_MARKETS_PATH, today=None, quote_version=1,
+                  created_by=None):
     """算一版报价草稿。query 是款号 / 品名 / 英文别名 / 中文关键词（或整句询盘）。
 
     fx 不传时从 F20 markets.json 读「报价币种/CNY」；传入则必须带 pair / rate / date / source.name。
+    created_by 传登录账号的标识（不是手填姓名）；传了以后，同一账号不能确认这一版。
     返回的字典本身就是可存盘的快照，recompute(快照) 能得到同样的数字。"""
     if not isinstance(inquiry_id, str) or not inquiry_id.strip():
         raise QuoteError("inquiry_id 不能为空")
+    if created_by is not None and (not isinstance(created_by, str) or not created_by.strip()):
+        raise QuoteError("created_by 要么不传，要么是登录账号标识")
     if not _is_int(quote_version, 1):
         raise QuoteError("quote_version 必须是 ≥1 的整数")
     p = _params(params)
@@ -723,6 +795,8 @@ def compute_quote(inquiry_id, query, quantity, *, destination=None, port=None, i
     inputs = {"inquiry_id": inquiry_id.strip(), "quote_version": quote_version, "query": q_text,
               "quantity": quantity if _is_int(quantity) else None, "incoterm": incoterm,
               "port": port, "currency": currency, "destination": destination, "quoted_on": quoted_on.isoformat()}
+    if created_by is not None:
+        inputs["created_by"] = created_by.strip()
     inputs = _json_copy(inputs, QuoteError, "报价输入")
     return _build(inputs, lookup, item, p, fx_snap, fx_error, tax_context(destination, markets_path))
 
@@ -793,6 +867,9 @@ def confirm_quote(quote, actor, accept_stale_fx=False, *, now=None):
         raise QuoteError("报价必须是 compute_quote 返回的字典")
     if quote.get("confirmed") or quote.get("status") == "confirmed":
         raise QuoteError("这一版已经确认过；要改价请重新计算出新版本")
+    creator = (quote.get("inputs") or {}).get("created_by")
+    if creator and actor.strip() == creator:
+        raise QuoteError("报价创建人不能确认自己的报价：需要另一位有价格审批权限的账号确认")
     st = quote.get("status")
     if st not in ("draft", "fx_stale"):
         raise QuoteError(f"状态 {st} 不能确认：" + "；".join(i["msg"] for i in quote.get("issues") or []))
@@ -840,9 +917,12 @@ def _require_confirmed(quote):
         raise QuoteError("已确认报价和快照重算不一致：" + "、".join(diffs))
 
 
-def order_ref(quote):
-    """订单只能引用已确认的报价版本：返回订单要记的引用信息；未确认 / 被改过直接拒绝。"""
+def order_ref(quote, *, today=None):
+    """订单只能引用已确认、未过期的报价版本：返回订单要记的引用信息；未确认 / 被改过 / 已过期直接拒绝。"""
     _require_confirmed(quote)
+    day = _day(today or date.today(), "today")
+    if day > _day(quote["valid_until"], "有效期"):
+        raise QuoteError(f"报价已过有效期（{quote['valid_until']}），不能直接转订单：请重新试算并确认新版本")
     keys = ("inquiry_id", "quote_id", "quote_version", "sku", "quantity", "currency", "unit_price", "total",
             "incoterm", "port", "valid_until", "confirmed_by", "confirmed_at", "seal")
     ref = {k: quote[k] for k in keys}
@@ -914,10 +994,10 @@ def quote_sheet_text(quote, lang="en"):
             "QUOTATION",
             f"Ref: {q['quote_id']} | Date: {q['quoted_on']} | Valid until: {q['valid_until']}",
             f"Item: {q['sku']} {q['name_en'] or q['name']}",
-            f"Quantity: {q['quantity']:,} pcs",
-            f"Unit price: {ccy} {unit} / pc ({q['tier']['label']} tier)",
+            f"Quantity: {q['quantity']:,} {q['unit_en']}",
+            f"Unit price: {ccy} {unit} / {q['unit_en_one']} ({q['tier']['label']} tier)",
             f"Trade term: {q['incoterm']} {q['port']}",
-            f"MOQ: {q['moq']:,} pcs",
+            f"MOQ: {q['moq']:,} {q['unit_en']}",
             f"Total: {ccy} {total}",
             f"Lead time: about {q['lead_time_days']} days after deposit and sample/artwork confirmation",
             f"Sample: {s['currency']} {s['fee']} / pc, ready in {s['lead_days']} days, {s['note_en']}",
@@ -931,10 +1011,10 @@ def quote_sheet_text(quote, lang="en"):
             "报价单",
             f"编号：{q['quote_id']} | 日期：{q['quoted_on']} | 有效期至：{q['valid_until']}",
             f"款号：{q['sku']} {q['name']}",
-            f"数量：{q['quantity']:,} 件",
-            f"单价：{ccy} {unit} / 件（{q['tier']['label_zh']}档）",
+            f"数量：{q['quantity']:,} {q['unit_zh']}",
+            f"单价：{ccy} {unit} / {q['unit_zh']}（{q['tier']['label_zh']}档）",
             f"贸易条件：{q['incoterm']} {q['port']}",
-            f"起订量：{q['moq']:,} 件",
+            f"起订量：{q['moq']:,} {q['unit_zh']}",
             f"合计：{ccy} {total}",
             f"交期：约 {q['lead_time_days']} 天，定金到账且样品/图稿确认后起算",
             f"样品：{s['currency']} {s['fee']} / 件，{s['lead_days']} 天出样，{s['note']}",
