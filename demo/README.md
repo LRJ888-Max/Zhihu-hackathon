@@ -34,6 +34,8 @@
 
 公网服务可同时处理多个浏览器的请求。团队模块的稿件、线索与报价没有跨浏览器同步。每个浏览器可以接自己的 Gmail 邮箱。单次部署保留一个 WhatsApp 扫码桥接。
 
+WhatsApp 扫码消息只向绑定该设备的浏览器显示；模拟来信只返回给发起者。Webhook 消息暂不在收件箱展示，待接入可验证的账号归属后再开放。询单和订单保存在浏览器本地，同一浏览器配置中的使用者共享这些记录，不会在不同设备间同步。
+
 ## 邮箱和知乎接入
 
 | 渠道 | 使用方式 |
@@ -83,7 +85,7 @@ DEEPSEEK_API_KEY=your-deepseek-api-key
 
 在 [Google OAuth 客户端](https://console.cloud.google.com/auth/clients) 的「已获授权的重定向 URI」中登记 Gmail 回调。用 `8796` 本机联调时，登记 `http://127.0.0.1:8796/mail-api/gmail/oauth/callback` 并让本机配置与之匹配。Google 对回调的协议、域名、路径和末尾斜杠做精确匹配。 [Google Web OAuth 文档](https://developers.google.com/identity/protocols/oauth2/web-server)
 
-公网由 Nginx 提供 HTTPS，Python 服务监听 `127.0.0.1:8791`。反向代理配置和上线检查见 [部署指南](./F10/README.md)。
+公网由 Nginx 提供 HTTPS。当前服务器 Python 服务监听 `0.0.0.0:8791`；是否可从公网直连还取决于防火墙。建议维护时收窄为 `127.0.0.1:8791`，反向代理配置和上线检查见 [部署指南](./F10/README.md)。
 
 ## 验证与文档
 

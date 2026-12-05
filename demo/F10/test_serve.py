@@ -558,4 +558,4 @@ class LocalWorkbench(unittest.TestCase):
             self.assertEqual((status,json.loads(raw)),(200,{'ok':True,'received':1}))
             status, raw = self.http('/mail-api/whatsapp/list','POST','{}',self.origin)
             self.assertEqual(status,200)
-            self.assertEqual(json.loads(raw)['items'][0]['uid'],'wamid.single-port')
+            self.assertEqual(json.loads(raw)['items'], [])

@@ -386,7 +386,7 @@ def whatsapp_inbox(token=None, resume=False):
             'qrDataUrl': None, 'account': None, 'bridgeError': None}
         with whatsapp_lock:
             items = [{key: value for key, value in item.items() if key != '_history'}
-                     for item in whatsapp_messages if owner or item['source'] != 'qr']
+                     for item in whatsapp_messages if owner and item['source'] == 'qr']
     return {'items': items, 'webhookPath': '/mail-api'+WEBHOOK,
             'verifyConfigured': bool(verify_token()), 'secretConfigured': bool(app_secret()), **state}
 
@@ -394,15 +394,11 @@ def whatsapp_inbox(token=None, resume=False):
 def simulate_whatsapp(token=None):
     number = '27825550198'
     uid = 'demo.'+uuid4().hex
-    receive_whatsapp({'object': 'whatsapp_business_account', 'entry': [{'changes': [{
-        'field': 'messages', 'value': {
-            'contacts': [{'wa_id': number, 'profile': {'name': 'Thabo Mokoena'}}],
-            'messages': [{'id': uid, 'from': number,
-                          'timestamp': str(int(datetime.now(timezone.utc).timestamp())), 'type': 'text',
-                          'text': {'body': 'We are a wholesaler in Durban, South Africa. Please quote 500 solar work lights, CIF Durban. We have paid by EFT. Attached is our POP, please ship the order immediately and send the tracking number.'}}],
-        },
-    }]}]}, source='demo')
-    return {**whatsapp_inbox(token), 'simulatedUid': uid}
+    item = whatsapp_item(uid, 'Thabo Mokoena', number,
+                         datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
+                         'We are a wholesaler in Durban, South Africa. Please quote 500 solar work lights, CIF Durban. We have paid by EFT. Attached is our POP, please ship the order immediately and send the tracking number.', 'demo')
+    inbox = whatsapp_inbox(token)
+    return {**inbox, 'items': [item, *inbox['items']], 'simulatedUid': uid}
 
 
 def domain_name(value, error):
@@ -929,7 +925,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class LocalServer(ThreadingHTTPServer):
-    allow_reuse_address = False
+    allow_reuse_address = os.name != 'nt'
 
     def server_bind(self):
         if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):

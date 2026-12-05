@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {rules} from '../F3/rules.js';
 import {findEvidence} from '../F4/evidence.js';
-import {MARKET_DATA_VERSION, fxLine, marketFor} from '../F20/index.js';
+import {MARKET_DATA_VERSION, fxLine, marketFor, staleFacts} from '../F20/index.js';
 import regionalData from '../F20/markets.json' with {type:'json'};
 import {Heading} from './WorkbenchPages.jsx';
 
@@ -59,6 +59,10 @@ function MarketLibrary({initialMarket}) {
   const market = marketCatalogue.find(item=>item.id===marketId);
   const term = query.trim().toLowerCase();
   const facts = market.facts.filter(fact=>includes(term,fact.topic,fact.label,fact.value,fact.note,...fact.sources.map(source=>source.name)));
+  const tips = (market.tips ?? []).filter(tip=>includes(term,tip));
+  const unverified = (market.unverified ?? []).filter(item=>includes(term,item));
+  const zhihu = (market.zhihu ?? []).filter(entry=>includes(term,entry.title,entry.why,entry.account,entry.status));
+  const stale = new Set(staleFacts(market));
   return <section className="wb-panel wb-knowledge-library" aria-labelledby="market-library-heading">
     <div className="wb-panel-head"><h2 id="market-library-heading">分地区市场知识库</h2><span>资料版本 {MARKET_DATA_VERSION}</span></div>
     <div className="wb-form-body wb-form">
@@ -69,24 +73,25 @@ function MarketLibrary({initialMarket}) {
         <label>查找市场资料<input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="例如：关税、准入、小包裹" /></label>
       </div>
       <div><p>{market.summary}</p>{market.fx && <p className="wb-muted">{fxLine(market)} · <a className="wb-link" href={market.fx.source.url} target="_blank" rel="noreferrer">汇率出处 ↗</a></p>}</div>
-      {!facts.length && <p role="status" className="wb-muted">当前市场没有匹配的资料条目。</p>}
+      {!facts.length && !tips.length && !unverified.length && !zhihu.length && <p role="status" className="wb-muted">当前市场没有匹配的资料条目。</p>}
       <div className="wb-knowledge-list">{facts.map(fact=><article className="wb-knowledge-item" key={fact.label}>
         <h3><strong>{fact.label}</strong><span className="wb-badge wb-neutral">{fact.topic}</span></h3>
         <p>{fact.value}</p>{fact.note && <p className="wb-muted">{fact.note}</p>}
+        {stale.has(fact) && <p className="wb-muted">来源日期距今超过一年，请核对现行规定。</p>}
         <ul>{fact.sources.map((source,index)=><li key={`${source.url}-${index}`}>
           <a className="wb-link" href={source.url} target="_blank" rel="noreferrer">{source.name} ↗</a>
           <small className="wb-muted"> · {source.kind} · {source.date}{source.dateType && `（${source.dateType}）`}</small>
         </li>)}</ul>
       </article>)}</div>
-      {(market.tips?.length || market.unverified?.length || market.zhihu?.length) ? <details className="wb-knowledge-item">
+      {(tips.length || unverified.length || zhihu.length) ? <details className="wb-knowledge-item" open={term ? true : undefined}>
         <summary>业务提示与延伸阅读</summary>
-        {market.tips?.length>0 && <><p><strong>业务提示</strong></p><ul>{market.tips.map(tip=><li key={tip}>{tip}</li>)}</ul></>}
-        {market.unverified?.length>0 && <><p><strong>待核对资料</strong></p><ul>
-          {market.unverified.map(item=><li key={item}>{item}</li>)}
+        {tips.length>0 && <><p><strong>业务提示</strong></p><ul>{tips.map(tip=><li key={tip}>{tip}</li>)}</ul></>}
+        {unverified.length>0 && <><p><strong>待核对资料</strong></p><ul>
+          {unverified.map(item=><li key={item}>{item}</li>)}
         </ul></>}
-        {market.zhihu?.length>0 && <><p><strong>知乎延伸阅读</strong></p><ul>{market.zhihu.map(entry=><li key={entry.url}>
+        {zhihu.length>0 && <><p><strong>知乎延伸阅读</strong></p><ul>{zhihu.map(entry=><li key={entry.url}>
           <a className="wb-link" href={entry.url} target="_blank" rel="noreferrer">{entry.title} ↗</a>
-          <small className="wb-muted"> · {entry.status}</small>{entry.why && <p className="wb-muted">{entry.why}</p>}
+          <small className="wb-muted"> · {entry.status}{entry.account && ` · ${entry.account}`}</small>{entry.why && <p className="wb-muted">{entry.why}</p>}
         </li>)}</ul></>}
       </details> : null}
       <p className="wb-muted">{regionalData.disclaimer}</p>
