@@ -151,6 +151,7 @@ function InquiryDetail({inquiry,change,loadMessage,split,onOrder}) {
           <div className="wb-term"><div className="wb-message-status"><ReviewLabel review={selected.review} />
             {selected.review?.fields.付款方式 && <strong>{selected.review.fields.付款方式}</strong>}</div>
             {selected.review?.hits[0]?.reason && <p className="wb-message-reason">{selected.review.hits[0].reason}</p>}
+            {selected.review?.unverifiedFields?.length>0 && <p className="wb-message-reason">仍需核对{selected.review.unverifiedFields.join('、')}</p>}
             {selected.review?.checkedAt && <p className="wb-message-reason">人工核对 · {formatTime(selected.review.checkedAt)}</p>}
             <span className="wb-message-text">{selected.text}</span>
             {selected.review?.hits.some(hit=>hit.evidence?.length) && <details className="wb-case-more">
@@ -189,6 +190,7 @@ export function InquiryPage({inquiry,record,onSelect,onNew,change,loadMessage,sp
   return <>
     <Heading title="已存询单" description="查看买家来信、补充消息和每轮体检。">
       <div className="wb-flow-row"><button type="button" className="wb-secondary" onClick={onNew}>手动新建</button>
+        <a className="wb-secondary" href="#quotes">试算关联报价</a>
         <a className="wb-primary" href="#inquiries">处理新询盘</a></div>
     </Heading>
     <div className="wb-record-layout"><CaseList items={record.cases} selected={inquiry.id} onSelect={onSelect} />

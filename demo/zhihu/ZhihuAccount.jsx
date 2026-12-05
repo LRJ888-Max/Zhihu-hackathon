@@ -7,8 +7,7 @@ const errorKeys = {
   unavailable:'zhihuLoginFailed',
 };
 
-export default function ZhihuAccount({t}) {
-  const [account, setAccount] = useState(undefined);
+export default function ZhihuAccount({t, account}) {
   const [notice] = useState(()=>errorKeys[new URLSearchParams(window.location.search).get('zhihu')]);
 
   useEffect(()=>{
@@ -18,28 +17,30 @@ export default function ZhihuAccount({t}) {
     window.history.replaceState(window.history.state, '', url);
   },[notice]);
 
-  useEffect(()=>{
-    const controller = new AbortController();
-    fetch(base+'/status',{signal:controller.signal})
-      .then(response=>response.ok ? response.json() : null)
-      .then(result=>{if (!controller.signal.aborted) setAccount(result);})
-      .catch(()=>{if (!controller.signal.aborted) setAccount(null);});
-    return ()=>controller.abort();
-  },[]);
-
   const user = account?.user;
   const callbackElsewhere = account?.origin && account.origin!==window.location.origin;
   const status = account===undefined ? t.zhihuLoginChecking
     : account===null ? t.zhihuLoginService
     : !account.configured ? t.zhihuLoginNotConfigured
     : callbackElsewhere ? t.zhihuLoginPublic : null;
-  return <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
-    <form method="post" action={base+(user ? '/logout' : '/login')} className="flex flex-wrap items-center gap-2">
-      {user && <span className="text-sm break-all" title={t.zhihuAccount}>{user.name}</span>}
-      <button type="submit" className="desk-button" disabled={!account?.configured || callbackElsewhere}
-        aria-describedby={status ? 'zhihu-account-status' : undefined}>{user ? t.zhihuLogout : t.zhihuLogin}</button>
-    </form>
-    {status && <span id="zhihu-account-status" role="status" className="text-xs text-neutral-600">{status}</span>}
-    {notice && <p role="status" className="text-xs text-amber-800">{t[notice]}</p>}
+  return <div className="wb-account">
+    {!user && !status ? <form method="post" action={base+'/login'}>
+      <button type="submit" className="wb-account-trigger wb-account-sign-in">{t.zhihuLogin}</button>
+    </form> : <>
+      <button type="button" className="wb-account-trigger" popoverTarget="wb-zhihu-menu">
+        {user && <span className="wb-account-avatar" aria-hidden="true">{Array.from(user.name)[0]}</span>}
+        <span className="wb-account-name">{user?.name ?? t.zhihuAccountLabel}</span>
+        <span className="wb-account-chevron" aria-hidden="true" />
+      </button>
+      <div id="wb-zhihu-menu" popover="auto" className="wb-account-menu">
+        <div className="wb-account-info">
+          {user ? <><strong>{user.name}</strong><span>{t.zhihuAccount}</span></> : <span>{status}</span>}
+        </div>
+        {user && <form method="post" action={base+'/logout'}>
+          <button type="submit">{t.zhihuLogout}</button>
+        </form>}
+      </div>
+    </>}
+    {notice && <p role="status" className="wb-account-notice">{t[notice]}</p>}
   </div>;
 }

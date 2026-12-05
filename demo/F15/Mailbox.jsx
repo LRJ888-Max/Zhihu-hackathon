@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {interfaceCopy} from '../F11/locale.js';
 
@@ -19,6 +19,7 @@ function displayDate(value, locale) {
 const mailStorageKey = 'kanshan.mail.sessions.v1';
 const waStorageKey = 'kanshan.wa.token.v1';
 const gmailSession = 'gmail-oauth';
+export const GmailOAuthContext = createContext(null);
 
 function rememberWhatsAppToken(token) {
   try {
@@ -87,7 +88,7 @@ const customWebmail = new Map([
   ['zoho.com','https://mail.zoho.com/'], ['zohomail.com','https://mail.zoho.com/']
 ]);
 const emptyAccount = {address:'', code:'', imapHost:'', resolvedHost:'', token:'', items:[], canDraft:false,
-  processed:[], status:'', autoConnecting:true};
+  processed:[], sent:[], pendingSends:[], status:'', autoConnecting:true};
 const draftUrls = {qq:'https://mail.qq.com/', gmail:'https://mail.google.com/mail/#drafts'};
 
 export default function Mailbox({onChoose, onSignOut, onActionStateChange, channel, onChannelChange, draftSource, selection, draft, editingDraft, locale, separate = false}) {
@@ -155,7 +156,7 @@ function InboxRow({item, sender, contact, subject, status, active, busy, onChoos
 }
 
 function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOut, onActionStateChange, draftSource, selection, draft, editingDraft, locale, countTarget, separate}) {
-  const {address,code,imapHost,resolvedHost,token,autoConnecting,items,status,canDraft,processed} = account;
+  const {address,code,imapHost,resolvedHost,token,autoConnecting,items,status,canDraft,processed,sent:sentIds,pendingSends} = account;
   const selected = selection?.provider===provider ? selection : null;
   const update = useCallback(change=>updateAccount(provider,change),[provider,updateAccount]);
   const [busy,setBusy] = useState(false);
@@ -170,6 +171,10 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
   const t = interfaceCopy(locale);
   const button = 'desk-button';
   const gmail = provider==='gmail';
+  const oauthContext = useContext(GmailOAuthContext);
+  const sharedGmail = gmail && oauthContext!==null;
+  const gmailOAuth = sharedGmail ? oauthContext.status : null;
+  const forgetGmailOAuth = sharedGmail ? oauthContext.clear : null;
   const custom = provider==='custom';
   const mailDomain = address.trim().toLowerCase().split('@')[1];
   const detectedHost = customImap.get(mailDomain);
@@ -179,11 +184,12 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
     : (en ? 'Draft saved. Check '+label+' Drafts.' : '草稿已写入，请在 '+label+' 草稿箱核对。');
   const clearConnection = useCallback((oldToken)=>{
     rememberMail(provider,null,oldToken);
+    if (oldToken===gmailSession) forgetGmailOAuth?.();
     update(previous=>previous.token===oldToken ? {...emptyAccount,autoConnecting:false} : {});
     setFilter('all');
     setLoading(false);
     onSignOut?.(provider);
-  },[provider,update,onSignOut]);
+  },[provider,update,onSignOut,forgetGmailOAuth]);
   const rememberConnection = useCallback((result,token)=>{
     const session = {token,address:result.address,imapHost:result.imapHost ?? '',canDraft:result.canDraft};
     if (token===gmailSession) rememberMail(provider,null,rememberedMail()[provider]?.token);
@@ -197,13 +203,17 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
     window.history.replaceState(window.history.state, '', url);
   },[gmailNotice]);
   useEffect(() => {
+    if (sharedGmail && gmailOAuth===undefined) return;
     const controller = new AbortController();
     async function connectConfiguredMailbox() {
       const savedToken = rememberedMail()[provider]?.token;
       try {
         if (gmail) {
-          const response = await fetch('/mail-api/gmail/oauth/status',{signal:controller.signal});
-          const oauth = response.ok ? await response.json() : null;
+          let oauth = gmailOAuth;
+          if (!sharedGmail) {
+            const response = await fetch('/mail-api/gmail/oauth/status',{signal:controller.signal});
+            oauth = response.ok ? await response.json() : null;
+          }
           if (controller.signal.aborted) return;
           setGmailConfigured(oauth?.configured===true);
           if (oauth?.account) {
@@ -234,7 +244,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
       clearTimeout(timer);
       controller.abort();
     };
-  }, [provider,gmail,rememberConnection,update,clearConnection]);
+  }, [provider,gmail,sharedGmail,gmailOAuth,rememberConnection,update,clearConnection]);
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
@@ -262,7 +272,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
       clearInterval(timer);
     };
   }, [token, refresh, clearConnection, update, separate]);
-  const run = useCallback(async (action, draftUid)=>{
+  const run = useCallback(async (action, uid, uncertainCode='MAIL_DRAFT_UNCONFIRMED')=>{
     if (running.current) return;
     running.current = true;
     setBusy(true);
@@ -273,13 +283,14 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
         clearConnection(token);
         return;
       }
-      const unconfirmed = draftUid && (error.message === 'MAIL_DRAFT_UNCONFIRMED' ||
+      const unconfirmed = uid && (error.message === uncertainCode ||
         error.message === 'MAIL_SERVICE_UNAVAILABLE' || error instanceof TypeError || error instanceof SyntaxError);
       if (unconfirmed) {
-        update(previous=>({items:previous.items.map(item=>item.uid===draftUid ? {...item, unconfirmed:true} : item)}));
+        update(previous=>uncertainCode==='MAIL_SEND_UNCONFIRMED' ? {pendingSends:[...previous.pendingSends,uid]}
+          : {items:previous.items.map(item=>item.uid===uid ? {...item, unconfirmed:true} : item)});
         setRefresh(previous=>previous+1);
       }
-      update({status:unconfirmed ? 'MAIL_DRAFT_UNCONFIRMED' : error.message});
+      update({status:unconfirmed ? uncertainCode : error.message});
     }
     finally {
       running.current = false;
@@ -291,14 +302,20 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
     update({status:''});
     onChoose(source);
   }
-  const isProcessed = item=>item.processed===true || processed.includes(item.uid);
+  const isSent = item=>item.sent===true || sentIds.includes(item.uid);
+  const isSendUnconfirmed = item=>!isSent(item) && (item.sendUnconfirmed===true || pendingSends.includes(item.uid));
+  const isProcessed = item=>item.processed===true || processed.includes(item.uid) || isSent(item);
   const visible = filter==='all' ? items : items.filter(item=>isProcessed(item)===(filter==='processed'));
   const liveSelection = selected?.mailbox?.toLowerCase()===address.toLowerCase() && items.find(item=>item.uid===selected.uid && item.date===selected.date
     && item.from===selected.from && item.body===selected.body);
-  const saved = Boolean(liveSelection && isProcessed(liveSelection));
+  const sent = Boolean(liveSelection && isSent(liveSelection));
+  const sendUnconfirmed = Boolean(liveSelection && isSendUnconfirmed(liveSelection));
+  const saved = Boolean(liveSelection && !sent && isProcessed(liveSelection));
   const unconfirmed = Boolean(liveSelection?.unconfirmed);
   const draftMatchesSelection = sameInboxMessage(draftSource,selected);
-  const canWrite = Boolean(token && !busy && canDraft && liveSelection && draft && !saved && !unconfirmed && draftMatchesSelection);
+  const canWrite = Boolean(token && !busy && canDraft && liveSelection && draft && !saved && !unconfirmed && !sent && !sendUnconfirmed && draftMatchesSelection);
+  const recipient = liveSelection?.replyAddress;
+  const canSend = canWrite && token===gmailSession && Boolean(recipient);
   const writeDraft = useCallback(()=>{
     if (!canWrite) return;
     const {uid} = selected;
@@ -308,23 +325,40 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
       update(previous=>({processed:[...previous.processed,uid],status:savedStatus}));
     },uid);
   },[canWrite, selected, run, draft, token, savedStatus, update]);
+  const sendReply = useCallback(()=>{
+    if (!canSend) return;
+    const {uid} = selected;
+    run(async()=>{
+      const receipt = await request('send',{uid,body:draft,address,recipient,confirmed:true},token);
+      if (receipt?.ok !== true) throw new Error('MAIL_SEND_UNCONFIRMED');
+      update(previous=>({sent:[...previous.sent,uid]}));
+    },uid,'MAIL_SEND_UNCONFIRMED');
+  },[canSend,selected,run,draft,address,recipient,token,update]);
   const hasSelection = Boolean(token && liveSelection);
-  useEffect(()=>{
-    if (draftSource?.provider === provider) {
-      onActionStateChange?.({visible:hasSelection, canWrite, busy, saved, unconfirmed,
-        source:selected, provider, draftUrl, matchesSelection:draftMatchesSelection, writeDraft});
-    }
-  },[onActionStateChange, draftSource, provider, selected, hasSelection, canWrite, busy, saved, unconfirmed, draftUrl, draftMatchesSelection, writeDraft]);
   const errors = {
     MAIL_SESSION_EXPIRED:en ? 'Mailbox disconnected. Reconnect or paste an inquiry.' : '邮箱连接已断开，可重新连接或手动粘贴询盘。',
     MAIL_SERVICE_UNAVAILABLE:en ? 'Local mailbox service is unavailable.' : '本机邮箱服务没有正常响应。',
     MAIL_AUTH_FAILED:en ? 'Mailbox authentication failed. Check the address, credentials and IMAP settings.' : '邮箱认证失败，请核对地址、邮箱凭证和 IMAP 设置。',
     MAIL_SERVER_UNAVAILABLE:en ? 'The mailbox is unreachable. Retry or paste the inquiry manually.' : '暂时连不上邮箱，可重试或手动粘贴询盘。',
     MAIL_DRAFT_UNCONFIRMED:en ? 'Draft write is unconfirmed. Check your Drafts folder before retrying.' : '草稿写入结果待确认，请先查看邮箱草稿箱。',
+    MAIL_SEND_UNCONFIRMED:en ? 'Send result is unknown. Check Gmail Sent first.' : '发送结果待确认，请先查看 Gmail 已发送。',
+    MAIL_SEND_FAILED:en ? 'Gmail did not accept the message.' : 'Gmail 拒绝了本次发送。',
+    MAIL_SEND_RECIPIENT_CHANGED:en ? 'The mailbox or recipient changed. Select the message again.' : '邮箱或收件人已变化，请重新选中来信。',
+    MAIL_SEND_CHECK_DRAFT:en ? 'Check the existing Gmail draft.' : '此来信已有草稿，请到 Gmail 草稿箱核对。',
+    MAIL_SEND_CHECK_SENT:en ? 'Check your Gmail Sent folder.' : '请先在 Gmail 已发送中核对。',
+    MAIL_ALREADY_SENT:en ? 'This reply was already sent.' : '这条回复已发送。',
     MAIL_OPERATION_FAILED:en ? 'Mailbox operation failed. Try again.' : '邮箱操作失败，请重试。'
   };
   const statusCode = status === 'Failed to fetch' ? 'MAIL_SERVICE_UNAVAILABLE' : status;
   const statusText = errors[statusCode] ?? status;
+  const sendError = (statusCode.startsWith('MAIL_SEND_') && !sendUnconfirmed) || statusCode==='MAIL_ALREADY_SENT' ? statusText : null;
+  useEffect(()=>{
+    if (draftSource?.provider === provider) {
+      onActionStateChange?.({visible:hasSelection, canWrite, busy, saved, unconfirmed, sent, sendUnconfirmed,
+        source:selected, provider, draftUrl, matchesSelection:draftMatchesSelection, writeDraft, canSend, sendReply, address, recipient, sendError});
+    }
+  },[onActionStateChange, draftSource, provider, selected, hasSelection, canWrite, busy, saved, unconfirmed, sent, sendUnconfirmed,
+    draftUrl, draftMatchesSelection, writeDraft, canSend, sendReply, address, recipient, sendError]);
   return <>
     {countTarget && createPortal(visible.length+' '+(en ? (visible.length===1 ? 'message' : 'messages') : '封'),countTarget)}
     {autoConnecting ? <p role="status" className="desk-mail-status">{en ? 'Connecting configured mailbox…' : '正在自动连接邮箱…'}</p>
@@ -375,7 +409,9 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
       {visible.length ? <ul className="desk-inbox-list desk-thin-scroll">
         {visible.map(item => {
           const sender = displaySender(item.from);
-          const rowStatus = item.unconfirmed ? (en ? 'Check Drafts' : '草稿待核对')
+          const rowStatus = isSent(item) ? (en ? 'Sent' : '已发送')
+            : isSendUnconfirmed(item) ? (en ? 'Check Sent' : '发送待核对')
+            : item.unconfirmed ? (en ? 'Check Drafts' : '草稿待核对')
             : isProcessed(item) ? (en ? 'Processed' : '已处理') : (en ? 'Pending' : '待处理');
           const thread = item.threadSize > 1 ? ' · '+item.threadSize+(en ? ' messages in thread' : ' 封会话邮件') : '';
           return <InboxRow key={item.uid} item={item} sender={sender.name} contact={sender.address}

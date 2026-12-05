@@ -768,6 +768,20 @@ test('模型抽取提交脱敏文本，格式错误最多重试一次',async()=>
   assert.equal(calls,2);
 });
 
+test('二次询盘的单字段依据无效时保留其他字段并标记核对项',async()=>{
+  const raw = 'Latest message:\nPlease update the order to 750 pcs, FOB.\n\nEarlier messages:\nWe first asked for 500 pcs.';
+  const modelFields = Object.fromEntries(Object.keys(extractRuleDetails(raw)).map(name=>[name,quotedFields.includes(name)
+    ? {status:'missing',value:null,quotes:[],options:[]} : null]));
+  const result = await extractModelDetails(raw,async()=>JSON.stringify({...modelFields,
+    数量:{status:'extracted',value:'750',quotes:['Please update the order to 750 pcs, FOB.'],options:[]},
+    付款方式:{status:'extracted',value:'60 days',quotes:['We will pay in 60 days.'],options:[]}
+  }));
+  assert.equal(result.attempts,2);
+  assert.equal(result.details.数量.value,'750');
+  assert.equal(result.details.付款方式.value,null);
+  assert.deepEqual(result.unverifiedFields,['付款方式']);
+});
+
 test('数量有两个报价方案时询问买家选择，草稿不复述为已确认的数量',()=>{
   const details = {数量:{value:null,status:'ambiguous',options:['300','500']}};
   const reply = draft({},[],'en',0,details);

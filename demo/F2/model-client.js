@@ -25,16 +25,19 @@ async function requestModel(payload, signal) {
 }
 
 export async function extractModelDetails(text, request) {
+  let best;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const details = await extractWithModel(text,({text:cleaned})=>request({operation:'extract',text:cleaned}));
-      return {details, attempts:attempt};
+      const unverifiedFields = [];
+      const details = await extractWithModel(text,({text:cleaned})=>request({operation:'extract',text:cleaned}),unverifiedFields);
+      if (!unverifiedFields.length) return {details, attempts:attempt};
+      if (Object.values(details).some(detail=>detail.status!=='missing') &&
+          (!best || unverifiedFields.length<best.unverifiedFields.length)) best = {details,unverifiedFields};
     } catch (error) {
-      if (error instanceof ModelUnavailable) return null;
-      if (!(error instanceof TypeError || error instanceof SyntaxError)) throw error;
+      if (!(error instanceof TypeError || error instanceof SyntaxError || error instanceof ModelUnavailable)) throw error;
     }
   }
-  return null;
+  return best ? {...best,attempts:2} : null;
 }
 
 function checkedDraft(sentences, template, lang) {
@@ -66,6 +69,5 @@ export async function selectModelDrafts(fields, hits, language, request, details
 }
 
 export function modelRequest(signal) {
-  const deadline = AbortSignal.any([signal,AbortSignal.timeout(28500)]);
-  return payload=>requestModel(payload,deadline);
+  return payload=>requestModel(payload,AbortSignal.any([signal,AbortSignal.timeout(20500)]));
 }
