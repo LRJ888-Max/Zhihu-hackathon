@@ -217,6 +217,24 @@ a.wb-status-pill:hover { border-color: #aebdd0; background: #eef4fb; }
 .wb-quote-totals p { display: grid; gap: 3px; padding: 10px; border: 1px solid #e0e8f3; border-radius: 7px; background: #f1f6fc; }
 .wb-quote-totals strong { font-size: 18px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .wb-market-fact { padding-top: 8px; border-top: 1px solid var(--wb-line); }
+.wb-overview-review { margin-top: 30px; scroll-margin-top: 120px; }
+.wb-overview-review > .wb-columns { margin-top: 0; }
+.wb-overview-review .wb-panel-head h3 { font-size: 15px; font-weight: 670; }
+.wb-review-fold > summary { padding: 12px 15px; font-weight: 650; cursor: pointer; }
+.wb-review-fold[open] > summary { border-bottom: 1px solid var(--wb-line); }
+.wb-library-tabs { margin-bottom: 14px; }
+.wb-library-tabs [aria-pressed='true'] { color: #194a7c; border-color: #b8cde4; background: #eff5fb; }
+.wb-knowledge-list { display: grid; gap: 8px; }
+.wb-knowledge-item { min-width: 0; padding: 9px 12px; border: 1px solid var(--wb-line); border-radius: 7px; overflow-wrap: anywhere; }
+.wb-knowledge-item :where(h3, summary) { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.wb-knowledge-item summary { cursor: pointer; }
+.wb-knowledge-item summary::after { flex: none; content: '+'; color: var(--wb-subtle); }
+.wb-knowledge-item[open] summary::after { content: '−'; }
+.wb-knowledge-item summary > span:first-child { flex: 1; }
+.wb-knowledge-item :where(dl, ul, p) { margin-top: 6px; }
+.wb-knowledge-item dt { font-weight: 650; }
+.wb-knowledge-item dl > div + div { margin-top: 5px; }
+.wb-knowledge-official { margin-inline-start: 8px; }
 
 @media (max-width: 1150px) {
   .wb-markets { grid-template-columns: repeat(3, minmax(0, 1fr)); }

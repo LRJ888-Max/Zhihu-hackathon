@@ -2,14 +2,16 @@ import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import Mailbox, {mailChannels, sameInboxMessage} from '../F15/Mailbox.jsx';
 import {prepareInquiry, restorePastedLineBreaks} from '../F1/clean.js';
 import {fieldValues} from '../F2/extract.js';
-import {extractModelDetails, modelRequest, selectModelDrafts} from '../F2/model-client.js';
+import {extractForReview, modelRequest, selectModelDrafts} from '../F2/model-client.js';
 import {LiveEvidence, lookupZhihu, ZhihuSourceIcon} from '../F4/LiveEvidence.jsx';
+import {recommendedReading} from '../F4/evidence.js';
 import {grade} from '../F5/grade.js';
 import {draft, draftQuestions} from '../F6/draft.js';
 import {allowed, draftIssue} from '../F7/guard.js';
 import {inquiryLanguage} from '../F6/language.js';
 import {describeField, interfaceCopy, localTerm} from './locale.js';
 import {useReviewReveal} from './review-reveal.js';
+import {reviewExamples} from './review-examples.js';
 import {recommend} from '../F8/experts.js';
 import {buyerDomain, checkBusinessDomain, domainSignal, unreachableSignal} from '../F13/domain.js';
 import {feedbackReasons, readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
@@ -78,13 +80,6 @@ export function TradeGlobe() {
 }
 
 
-const example = `Hello,
-We are interested in purchasing 5,000 pieces of your insulated bottles.
-Could you please provide your FOB quotation and let us know the estimated lead time?
-We would also like to discuss payment 60 days after shipment.
-Please let us know what information you need from us.
-Best regards,
-Alex`;
 const localeKey = 'kanshan.locale';
 const workspaceKey = 'kanshan.workspace.v1';
 const inboxChannelKey = 'kanshan.inbox.channel';
@@ -219,6 +214,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
     return savedWorkspace.activeChannel ?? 'qq';
   });
   const [intakeSource, setIntakeSource] = useState(savedWorkspace.intakeSource ?? 'manual');
+  const [exampleId,setExampleId] = useState(reviewExamples[0].id);
   const [feedbackCount, setFeedbackCount] = useState(localFeedbackCount);
   const [mailDraftAction, setMailDraftAction] = useState(null);
   const [sendPreview, setSendPreview] = useState(null);
@@ -319,18 +315,26 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
       });
     };
     async function enrich() {
-      const extraction = await extractModelDetails(modelInput.text,request).catch(()=>null);
-      if (controller.signal.aborted) return;
-      if (!extraction) {
+      let extraction;
+      try {
+        const extractionRequest = modelRequest(AbortSignal.any([controller.signal,AbortSignal.timeout(26000)]));
+        extraction = await extractForReview(modelInput.text,extractionRequest,modelInput.latest);
+      } catch {
         apply({modelStatus:'modelFailed'});
         return;
       }
+      if (controller.signal.aborted) return;
       const fields = fieldValues(extraction.details);
       const risk = grade(fields,modelInput.signals,modelInput.text,null,modelInput.latest);
-      if (extraction.unverifiedFields?.length && risk.level==='green') risk.level='yellow';
+      const usingRules = extraction.source==='rule';
+      if ((usingRules || extraction.unverifiedFields?.length) && risk.level==='green') risk.level='yellow';
+      if (usingRules && !risk.hits.length) {
+        risk.needsConfirmation.push('请按原文确认规则提取的交易条件和缺项。');
+        risk.needsConfirmationEn.push('Verify the extracted trade terms and missing details against the original message.');
+      }
       apply({details:extraction.details, fields, ...risk, unverifiedFields:extraction.unverifiedFields,
-        modelStatus:'modelReady', draftPending:extraction.attempts===1});
-      if (extraction.attempts===1) {
+        extractionSource:extraction.source, modelStatus:'modelReady', draftPending:!usingRules && extraction.attempts===1});
+      if (!usingRules && extraction.attempts===1) {
         const modelDrafts = await selectModelDrafts(fields,risk.hits,modelInput.language,request,extraction.details).catch(()=>({}));
         apply({modelDrafts, modelDraftHits:risk.hits, draftPending:false});
       }
@@ -367,6 +371,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
   const confirmations = analysis && (locale==='en' ? analysis.needsConfirmationEn : analysis.needsConfirmation);
   const localized = (record,key) => locale==='en' ? record[key+'En'] ?? record[key] : record[key];
   const experts = analysis ? recommend(analysis.hits,undefined,analysis.zhihuSearches) : [];
+  const suggested = analysis ? recommendedReading(analysis.hits) : [];
   const recommendation = analysis && nextStep(analysis,confirmations,t,locale,localized);
   const primaryHit = analysis?.hits[0];
   const riskCount = analysis?.hits.length;
@@ -481,6 +486,14 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
     const text = restorePastedLineBreaks(inquiry);
     if (text !== inquiry) setInquiry(text);
     analyzeText(text,mailSource,archivedMessage?.latest);
+  }
+
+  function loadExample(id) {
+    const item = reviewExamples.find(example=>example.id===id);
+    if (!item) return;
+    setExampleId(id);
+    edit(item.text,'sample');
+    input.current.focus();
   }
 
   function analyzeText(text, source, latest) {
@@ -625,7 +638,11 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                 <div className="desk-actions">
                   <button className={button+(analysis && (saveInquiry || saveReview) ? '' : ' desk-primary')} type="submit" disabled={reviewing}>
                     {reviewing ? t.reviewing : embedded && analysis ? (locale==='en' ? 'Review again' : '重新体检') : t.run}</button>
-                  <button className={textButton} type="button" onClick={()=>{edit(example,'sample'); input.current.focus();}}>{t.load}</button>
+                  <button className={textButton} type="button" onClick={()=>loadExample(exampleId)}>{t.load}</button>
+                  <select className={button+' desk-select desk-example-select'} aria-label={t.exampleScenario} value={exampleId}
+                    onChange={event=>loadExample(event.target.value)}>
+                    {reviewExamples.map(example=><option value={example.id} key={example.id}>{example.labels[locale==='en' ? 1 : 0]}</option>)}
+                  </select>
                   {saveReview && <button className={button+' desk-primary'} type="button" disabled={!readyRisk}
                     onClick={()=>archive(analysis,archivedMessage)}>{locale==='en' ? 'Save review' : '保存本轮体检'}</button>}
                   {saveInquiry}
@@ -635,11 +652,15 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
               </form>
 
               <section className={frame+' desk-result desk-parsed'} aria-labelledby="parsed-status">
-                <div className="desk-result-heading"><h2 id="parsed-status" tabIndex={-1}>{t.parsed}</h2>{analysis && <span title={t.model}>{t.fromInquiry}</span>}</div>
+                <div className="desk-result-heading"><h2 id="parsed-status" tabIndex={-1}>{t.parsed}</h2>{analysis &&
+                  <span title={analysis.extractionSource==='rule' ? t.ruleExtraction : t.model}>
+                    {analysis.extractionSource==='rule' ? t.ruleExtraction : t.fromInquiry}
+                  </span>}</div>
                 <div className="desk-result-body">
                   {!analysis && (review
                     ? <p role={reviewing ? 'status' : 'alert'} className="desk-review-status" data-state={reviewing ? 'loading' : 'error'}>{t[review.modelStatus]}</p>
                     : <p className="mt-2 text-sm text-neutral-500">{t.parsedEmpty}</p>)}
+                  {analysis?.extractionSource==='rule' && <p role="status" className="desk-review-status" data-state="warning">{t.ruleFallback}</p>}
                   {analysis?.unverifiedFields?.length>0 && <p role="status" className="mb-2 text-sm text-amber-800">
                     {locale==='en' ? 'Review these fields against the original message: ' : '请按原文补核这些字段：'}
                     {analysis.unverifiedFields.map(name=>localTerm(name,locale)).join(locale==='en' ? ', ' : '、')}
@@ -710,6 +731,13 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                         {t[analysis.domainStatus]} · {analysis.domain}
                       </p>}
                       {risksReady && confirmations.slice(primaryHit ? 0 : 1).map(note=><p key={note} className="mt-2 text-sm text-amber-800">{note}</p>)}
+                      {risksReady && suggested.length>0 && <section className="desk-reading" aria-labelledby="zhihu-reading-heading">
+                        <h4 id="zhihu-reading-heading">{t.recommendedReading}</h4>
+                        <ul>{suggested.map(({entry,hit})=><li key={entry.url}>
+                          <a href={entry.url} target="_blank" rel="noreferrer"><ZhihuSourceIcon /> <span>{localized(entry,'title')} ↗</span></a>
+                          <p>{entry.author} · {hit.id} · {t.readingUpdated} {entry.editedOn}</p>
+                        </li>)}</ul>
+                      </section>}
                       {analysis.hits.map((hit,index) => shownSignals[index] && <details key={reviewId+':'+hit.id} className="desk-risk-hit" inert={!risksReady}>
                         <summary id={index===0 ? 'first-risk' : undefined}>
                           <strong>{shownSignals[index]}</strong>

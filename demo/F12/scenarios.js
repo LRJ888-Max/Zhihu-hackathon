@@ -1,5 +1,5 @@
 import {clean} from '../F1/clean.js';
-import {extract,extractRuleDetails,quotedFields} from '../F2/extract.js';
+import {extract,extractRuleDetails,fieldValues,quotedFields} from '../F2/extract.js';
 import {grade} from '../F5/grade.js';
 import {draft,draftQuestions} from '../F6/draft.js';
 import {describeField,interfaceCopy,localTerm} from '../F11/locale.js';
@@ -8,12 +8,39 @@ import {allowed, draftIssue} from '../F7/guard.js';
 import {recommend} from '../F8/experts.js';
 import {isTransitCorridor,rules} from '../F3/rules.js';
 import answers from '../F4/answers.json' with {type:'json'};
+import {recommendedReading} from '../F4/evidence.js';
 import {checkBusinessDomain,compareBuyerDomains,domainSignal,unreachableSignal} from '../F13/domain.js';
 import {readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
-import {extractModelDetails,selectModelDrafts} from '../F2/model-client.js';
+import {extractForReview,extractModelDetails,modelRequest,selectModelDrafts} from '../F2/model-client.js';
+import {reviewExamples} from '../F11/review-examples.js';
 import styles from '../F6/style.json' with {type:'json'};
 import test from 'node:test';
 import assert from 'node:assert/strict';
+
+test('AI 拒绝时一次请求后使用规则，保留格式化数量和当前消息的值',async ({mock})=>{
+  const request = mock.method(globalThis,'fetch',async()=>Response.json({status:'unavailable'},{status:400}));
+  const latest = 'Please quote 1,200 pcs of portable lanterns for shipping to South Africa.';
+  const text = `${latest}\n\nEarlier messages for context:\nPlease quote 500 pcs of portable lanterns.`;
+  const result = await extractForReview(text,modelRequest(new AbortController().signal),latest);
+  assert.equal(request.mock.callCount(),1);
+  assert.equal(result.source,'rule');
+  assert.equal(result.details.数量.value,'1200');
+  assert.equal(result.details.品类.value,'portable lanterns');
+  assert.equal(result.details.目的国.value,'South Africa');
+});
+
+test('四个地区示例都有可直接打开的知乎建议，即使没有 AI',async()=>{
+  const expected = {za:['PAY-01','PAY-06'],us:['PAY-09','CERT-05'],eu:['PORT-10','CERT-06'],ph:['CERT-07']};
+  for (const example of reviewExamples) {
+    const {details} = await extractForReview(example.text,async()=>'{');
+    const result = grade(fieldValues(details),[],example.text);
+    assert.deepEqual(result.hits.map(hit=>hit.id),expected[example.id]);
+    const readings = recommendedReading(result.hits);
+    assert.ok(readings.length>=expected[example.id].length);
+    assert.equal(new Set(readings.map(({entry})=>entry.url)).size,readings.length);
+    assert.ok(readings.every(({entry})=>entry.url.startsWith('https://www.zhihu.com/')));
+  }
+});
 
 test('域名接口收到未完成或无效状态时，结束等待并交给界面处理', async ({mock})=>{
   const request = mock.method(globalThis,'fetch',async()=>Response.json({status:'checking'}));

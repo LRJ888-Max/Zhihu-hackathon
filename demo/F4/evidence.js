@@ -25,3 +25,21 @@ for (const [id, entry] of Object.entries(catalogue)) {
 export function findEvidence(id) {
   return Object.hasOwn(catalogue,id) ? catalogue[id] : undefined;
 }
+
+export function recommendedReading(hits, limit = 4) {
+  const readings = new Map();
+  for (const hit of hits) {
+    const entry = hit.evidenceList?.find(item=>!readings.has(item.url));
+    if (entry) readings.set(entry.url,{entry,hit});
+    if (readings.size===limit) break;
+  }
+  if (readings.size<limit) {
+    for (const hit of hits) {
+      for (const entry of hit.evidenceList ?? []) {
+        if (!readings.has(entry.url)) readings.set(entry.url,{entry,hit});
+        if (readings.size===limit) return [...readings.values()];
+      }
+    }
+  }
+  return [...readings.values()];
+}

@@ -14,10 +14,12 @@ import './workbench-preview.css';
 
 const PromotionPage = lazy(()=>import('./TeamTools.jsx').then(module=>({default:module.PromotionPage})));
 const QuotePage = lazy(()=>import('./TeamTools.jsx').then(module=>({default:module.QuotePage})));
+const KnowledgePage = lazy(()=>import('./KnowledgePage.jsx'));
+const reviewAnchor = '#overview-review';
 
 const pages = [
   ['overview','业务概览','grid'], ['inquiries','询盘体检','inbox'], ['saved','已存询单','list'],
-  ['quotes','报价成交','card'], ['orders','订单跟进','ship'], ['promotion','宣传获客','promotion'], ['insights','复盘记录','chart'],
+  ['quotes','报价成交','card'], ['orders','订单跟进','ship'], ['promotion','宣传获客','promotion'], ['knowledge','资料库','tax'],
 ];
 const paths = {
   grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -197,7 +199,7 @@ function Overview({record,inquiry,market,onMarketChange,onSelect}) {
       <section className="wb-panel" aria-labelledby="actions-heading">
         <div className="wb-panel-head"><h2 id="actions-heading">快捷入口</h2></div>
         <div className="wb-shortcuts">{[['saved','查看询单','list'],['quotes','试算报价','card'],
-          ['promotion','准备宣传','promotion'],['insights','查看复盘','chart']].map(([key,label,icon])=>
+          ['promotion','准备宣传','promotion'],['overview-review','查看复盘','chart']].map(([key,label,icon])=>
           <a href={'#'+key} key={key}><Icon name={icon} size={19} /><strong>{label}</strong><Icon name="arrow" size={15} /></a>)}</div>
       </section>
     </div>
@@ -210,6 +212,7 @@ function Overview({record,inquiry,market,onMarketChange,onSelect}) {
         <ReviewLabel review={item.messages.at(-1)?.review} /><Icon name="arrow" size={17} />
       </a>)}
     </section>
+    <Insights record={record} onSelect={onSelect} />
   </>;
 }
 
@@ -265,17 +268,22 @@ export default function WorkbenchPreview() {
   useEffect(()=>{
     function onHashChange() {
       const next = readView();
-      if (location.hash && location.hash!=='#'+next) history.replaceState(null,'','#'+next);
+      if (location.hash==='#insights') history.replaceState(null,'',reviewAnchor);
+      if (location.hash && location.hash!=='#'+next && location.hash!==reviewAnchor) history.replaceState(null,'','#'+next);
       setView(next);
       setCreateFrom(null);
       if (next!=='orders') setRegisterId(null);
       if (next==='inquiries') setInquiryOpened(true);
-      window.scrollTo(0,0);
+      if (location.hash===reviewAnchor) document.querySelector(reviewAnchor)?.scrollIntoView();
+      else window.scrollTo(0,0);
     }
     onHashChange();
     window.addEventListener('hashchange',onHashChange);
     return ()=>window.removeEventListener('hashchange',onHashChange);
   },[]);
+  useEffect(()=>{
+    if (record && view==='overview' && location.hash===reviewAnchor) document.querySelector(reviewAnchor)?.scrollIntoView();
+  },[record,view]);
   useEffect(()=>{document.title = '询岸 · '+pages.find(([id])=>id===view)[1];},[view]);
   useEffect(()=>{
     if (!notice) return;
@@ -423,7 +431,7 @@ export default function WorkbenchPreview() {
             change={fn=>changeCase(inquiry.id,fn,'询单已保存。')} loadMessage={loadMessage} split={split} />}
           {view==='orders' && <OrdersPage record={record} inquiry={inquiry} registerId={registerId}
             onRegister={setRegisterId} onSelect={selectCase} change={changeOrder} />}
-          {view==='insights' && <Insights record={record} onSelect={selectCase} />}
+          {view==='knowledge' && <Suspense fallback={<p role="status">正在打开资料库…</p>}><KnowledgePage market={currentMarket} /></Suspense>}
           {(view==='promotion' || view==='quotes') && <Suspense fallback={<p role="status">正在打开业务模块…</p>}>
             {view==='promotion' ? <PromotionPage record={record} commit={commit} />
               : <QuotePage record={record} inquiry={inquiry} onSelect={selectCase} commit={commit} />}

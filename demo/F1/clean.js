@@ -4,7 +4,7 @@ const signature = /^[^\S\n]*(?:--[^\S\n]*|(?:best regards|kind regards|regards|s
 const inlineSignature = /^[^\S\n]*(?:best regards|kind regards|regards|sincerely|saludos(?: cordiales)?|cordialement|bien cordialement|atenciosamente|cumprimentos|此致|敬礼)[^\S\n]*[,，:：][^\S\n]*([^\n]+)/im;
 const senderLine = /^(?:from|de|expéditeur|发件人|寄件人)\s*[:：]\s*(.+)$/iu;
 const otherHeader = /^(?:sent|date|to|cc|subject|enviado(?: em| el)?|para|asunto|assunto|envoyé|objet|à|发送时间|收件人|抄送|主题|日期)\s*[:：]/iu;
-const mailbox = /[\p{Script=Latin}\p{M}\d.!#$%&'*+/=?^_‘’{}|~\x60-]+[@＠][\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?(?:[.．][\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?)+/giu;
+const mailbox = /[\p{L}\p{M}\p{N}.!#$%&'*+/=?^_‘’{}|~\x60-]+[@＠][\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?(?:[.．][\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?)+/giu;
 const localPhone = /(?<![\dA-Z])(?:(?:[+＋]|00[ \t]*(?=[1-9]))[０-９\d][０-９\d ().（）\u00a0\u202f-]{5,28}[０-９\d]|\b1[3-9]\d{9}|\(\d{3}\)[ -]?\d{3}[- ]\d{4}|\b\d{3}[- ]\d{3}[- ]\d{4})(?:[ \t]*(?:ext\.?|x|转|分机)[ \t]*\d{1,6})?(?![\dA-Z])/giu;
 const labelledPhone = /(\b(?:tel(?:éfono|efone)?|tél(?:éphone)?|phone|mobile|cell(?:phone)?|celular|whatsapp)\.?[ \t]*[:：]?[ \t]*|(?:联系电话|手机号码|手机号|手机|电话|传真)(?:是|为)?[：: \t]*)([+＋]?[０-９\d(（][０-９\d ().（）\u00a0\u202f-]{5,28}[０-９\d](?:[ \t]*(?:ext\.?|x|转|分机)[ \t]*\d{1,6})?)/giu;
 const chatStamp = String.raw`\d{1,4}([/.-])\d{1,2}\1\d{1,4}(?:,[ \t]*|[ \t]+)\d{1,2}:[0-5]\d(?::[0-5]\d)?(?:[ \t]+[ap]m)?`;

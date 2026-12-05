@@ -329,6 +329,13 @@
 .desk-completeness-meter i[data-filled="true"] { background: var(--focus); }
 .desk-review-status { margin-top: 8px; padding: 9px 11px; border-left: 3px solid #829c85; background: #edf3eb; font-size: 13px; }
 .desk-review-status[data-state="error"] { background: #f9ecea; border-color: #a13d40; color: #8a292a; }
+.desk-review-status[data-state="warning"] { background: #fff6e7; border-color: #ab7929; color: #724b19; }
+.desk-example-select { max-width: min(51vw, 220px); text-overflow: ellipsis; }
+.desk-reading { margin-block: 13px; padding: 10px 12px; border: 1px solid #dfe7f0; border-radius: 8px; background: #f8fafc; }
+.desk-reading h4 { font-weight: 670; }
+.desk-reading ul { display: grid; gap: 8px; margin-top: 5px; }
+.desk-reading a { display: flex; align-items: flex-start; gap: 6px; width: fit-content; color: #184c85; text-decoration: underline; text-underline-offset: 2px; }
+.desk-reading p { margin: 2px 0 0 22px; color: var(--muted); font-size: 12px; }
 .desk-risk-hit { margin-top: 8px; border: 1px solid var(--line); border-radius: 7px; padding: 0 10px; }
 .desk-risk-hit[open] { padding-bottom: 10px; }
 .desk-risk-hit > summary { display: flex; align-items: center; gap: 7px; min-height: 44px; padding-block: 7px; cursor: pointer; }
