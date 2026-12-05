@@ -41,7 +41,7 @@
       "pt": "Obrigado pelas informações de pagamento. Podemos liberar o embarque assim que nosso banco confirmar a compensação dos fundos?"
     },
     "level": "yellow",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "effectiveDate": null,
     "businessReview": "pending",
     "evidenceIds": [
@@ -223,6 +223,64 @@
       "es": "¿Puede confirmar los registros de reventa, la fecha límite de pago y cómo se tratará la mercancía sin vender?",
       "fr": "Pouvez-vous confirmer les justificatifs de revente, la date limite de paiement et le traitement des invendus ?",
       "pt": "Pode confirmar os registros de revenda, a data limite de pagamento e o tratamento da mercadoria não vendida?"
+    }
+  },
+  {
+    "id": "PAY-09",
+    "dimension": "付款方式",
+    "field": "付款方式",
+    "signalDescription": "买家以支票付款并要求在清算前发货，或要求将多付款项转给第三方",
+    "context": [
+      "\\b(?:pay(?:ment)? by|paid by|sent (?:you )?(?:a|our)|sending (?:you )?(?:a|our)) (?:bank |cashier['’]s )?(?:check|cheque)\\b|\\b(?:our |the )?(?:check|cheque) (?:clears?|has cleared|is cleared)\\b|(?:用|以|寄来|已寄出|附上)(?:银行)?支票|(?:支票付款|支票支付|支票(?:清算|到账|兑现)前)"
+    ],
+    "pattern": "\\b(?:ship|dispatch|release) (?:the (?:goods|order|shipment) |it )?before (?:the |our )?(?:check|cheque|funds|payment) (?:clears?|has cleared|is cleared)\\b|\\b(?:refund|return|transfer|send) (?:us )?the (?:overpayment|excess(?: amount)?|difference|surplus) to (?:a third party|another (?:supplier|account)|(?:our |the )?(?:freight forwarder|shipping agent))\\b|(?:支票|款项)(?:清算|到账|兑现)前(?:先|立即|马上)?(?:发货|放货|寄货)|(?:先|立即|马上)(?:发货|放货|寄货)[，, ]*(?:不用|无需|无须)等(?:支票|款项)(?:清算|到账|兑现)|(?:将|把)(?:多付(?:的)?款项|差额|余款)(?:转给|退给|汇给|付给)(?:第三方|货代|另一家供应商)",
+    "reason": "支票入账显示与资金最终清算存在时间差，提前发货或转款可能造成损失。",
+    "reasonEn": "An account credit and final check clearance can occur at different times. Early shipment or a transfer may expose the seller to loss.",
+    "action": "请收款银行独立核实资金是否已最终清算，并由财务复核是否有第三方转款要求。",
+    "actionEn": "Verify final clearance independently with the receiving bank and have finance review any third-party transfer request.",
+    "level": "red",
+    "weight": 2,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "PAY-E08"
+    ],
+    "questions": {
+      "zh": "请确认支票付款安排，以及银行确认款项最终清算后再发货是否可行。",
+      "en": "Could you confirm the check payment details and whether shipment can follow final clearance confirmed by our bank?",
+      "es": "¿Puede confirmar los datos del cheque y si el envío puede realizarse tras la confirmación definitiva del cobro por nuestro banco?",
+      "fr": "Pouvez-vous confirmer le paiement par chèque et si l’envoi peut avoir lieu après confirmation de son encaissement définitif par notre banque ?",
+      "pt": "Pode confirmar os dados do cheque e se o envio pode ocorrer após a confirmação da compensação definitiva pelo nosso banco?"
+    }
+  },
+  {
+    "id": "PAY-10",
+    "dimension": "付款方式",
+    "field": "付款方式",
+    "signalDescription": "明确的大额或批量订单拟使用 PayPal 或信用卡结算",
+    "context": [
+      "\\b(?:bulk(?: purchase)?|wholesale|high[- ]value|large[- ]volume|large) (?:order|purchase|payment)\\b|批量(?:订单|采购)|大货(?:订单|采购|货款)|大额(?:订单|采购|货款|付款)|\\b(?:pedido (?:grande|al por mayor|em grande volume)|commande (?:en gros|de gros volume))\\b"
+    ],
+    "pattern": "\\b(?:pay(?:ment)? (?:by|via|with|through|using)|charge (?:the payment to|our)) (?:a |our |the )?(?:credit cards?|PayPal)\\b|\\b(?:use|accept) (?:our |a )?(?:credit cards?|PayPal) (?:for payment|to pay|for this (?:bulk|high[- ]value) order)\\b|(?:用|通过|走|以|接受)\\s*(?:PayPal|信用卡)\\s*(?:付款|支付|结算|收款)|(?:付款方式|支付方式)\\s*[:：]?\\s*(?:PayPal|信用卡)|\\b(?:pagar (?:por|con|com|via)|paiement (?:par|via)) (?:carte de crédit|cartão de crédito|tarjeta de crédito|PayPal)\\b",
+    "reason": "持卡人可能对交易发起争议或拒付，大额订单需要事先核对举证材料和渠道要求。",
+    "reasonEn": "The cardholder may dispute the payment. For a large order, check what records the payment provider requires.",
+    "action": "与财务确认付款主体、签收凭证和交易保障条款，评估可接受的结算方式。",
+    "actionEn": "Confirm the payer, proof-of-delivery records and payment protection terms with finance.",
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "PAY-E09"
+    ],
+    "questions": {
+      "zh": "请确认付款主体、收货联系人与签收安排，便于我们核对适用的付款条件。",
+      "en": "Could you confirm the paying entity, receiving contact, and delivery acknowledgement arrangements?",
+      "es": "¿Puede confirmar la entidad pagadora, el contacto de recepción y el procedimiento de firma de entrega?",
+      "fr": "Pouvez-vous confirmer l’entité payeuse, le contact à la réception et les modalités de preuve de livraison ?",
+      "pt": "Pode confirmar a entidade pagadora, o contato no recebimento e a forma de comprovar a entrega?"
     }
   }
 ]

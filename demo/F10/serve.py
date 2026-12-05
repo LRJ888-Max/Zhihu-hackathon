@@ -19,6 +19,8 @@ if __package__ in (None, ''):
 
 from F2.model import load_dotenv, model_provider, model_status, opener
 from F15.server import LOOPBACK, WEBHOOK, Handler, LocalServer, mail_sessions
+from F15 import gmail_oauth
+from zhihu import oauth
 
 
 APP_NAME = 'kanshan-workbench'
@@ -66,8 +68,12 @@ class WorkbenchHandler(Handler, SimpleHTTPRequestHandler):
         return None
 
     def do_GET(self):
-        path = urlsplit(self.path).path
-        if path == '/mail-api'+WEBHOOK:
+        url = urlsplit(self.path)
+        path = url.path
+        if path in (oauth.STATUS, oauth.CALLBACK):
+            oauth.handle_get(self, url)
+            return
+        if path in ('/mail-api'+WEBHOOK, '/mail-api'+gmail_oauth.STATUS, '/mail-api'+gmail_oauth.CALLBACK):
             self.route_api(super().do_GET)
             return
         if path == '/health':
@@ -85,6 +91,10 @@ class WorkbenchHandler(Handler, SimpleHTTPRequestHandler):
         action()
 
     def do_POST(self):
+        path = urlsplit(self.path).path
+        if path in (oauth.LOGIN, oauth.LOGOUT):
+            oauth.handle_post(self, path)
+            return
         self.route_api(super().do_POST)
 
     def do_OPTIONS(self):
@@ -125,9 +135,10 @@ def main():
     if not 1 <= args.port <= 65535:
         parser.error('端口须在 1 至 65535 之间')
     local_host = '127.0.0.1' if args.host == '0.0.0.0' else args.host
-    print_url = f'http://{local_host}:{args.port}'
-    if running_workbench(print_url):
-        print(f'工作台已运行 {print_url}', flush=True)
+    base_url = f'http://{local_host}:{args.port}'
+    workbench_url = base_url+'/'
+    if running_workbench(base_url):
+        print(f'新版工作台已运行 {workbench_url}', flush=True)
         return
 
     if args.build:
@@ -160,15 +171,15 @@ def main():
     try:
         httpd = LocalServer((args.host,args.port),factory)
     except OSError:
-        if running_workbench(print_url):
-            print(f'工作台已运行 {print_url}', flush=True)
+        if running_workbench(base_url):
+            print(f'新版工作台已运行 {workbench_url}', flush=True)
             return
         parser.error(f'端口 {args.port} 无法绑定，请用 --port 指定可用端口')
 
     with httpd:
         httpd.manifest = manifest
         threading.Thread(target=mail_sessions.expire_forever,daemon=True).start()
-        print(f'工作台 {print_url}', flush=True)
+        print(f'新版工作台 {workbench_url}', flush=True)
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

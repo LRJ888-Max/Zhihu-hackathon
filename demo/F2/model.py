@@ -161,6 +161,11 @@ def run_model(data):
     instructions, user, output, injection = request_payload(data)
     if injection:
         print('model_refresh: inquiry contained an ignored instruction', flush=True)
+    max_tokens = 1600 if data['operation'] == 'extract' else 1150
+    return complete_json(instructions, user, output, max_tokens=max_tokens)
+
+
+def complete_json(instructions, user, output, *, max_tokens=1150):
     provider = model_provider()
     if not provider:
         return {'status': 'unavailable'}
@@ -170,7 +175,7 @@ def run_model(data):
         messages[0]['content'] += '\n输出必须符合此 JSON Schema：' + json.dumps(output, ensure_ascii=False)
         payload = {'model': 'deepseek-flash', 'messages': messages, 'stream': False,
                    'response_format': {'type': 'json_object'}, 'thinking': {'type': 'disabled'},
-                   'temperature': 0, 'max_tokens': 1600 if data['operation']=='extract' else 1150}
+                   'temperature': 0, 'max_tokens': max_tokens}
         headers['Authorization'] = 'Bearer ' + os.environ['DEEPSEEK_API_KEY']
         url, transport = 'https://api.deepseek.com/chat/completions', deepseek_opener
     else:

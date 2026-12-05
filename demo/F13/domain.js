@@ -53,7 +53,9 @@ export async function checkBusinessDomain(domain, signal) {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({domain}), signal
   });
   if (!response.ok) throw new Error('Domain check unavailable');
-  return (await response.json()).status;
+  const {status} = await response.json();
+  if (status!=='reachable' && status!=='unreachable' && status!=='unknown') throw new TypeError('Invalid domain check result');
+  return status;
 }
 
 export function unreachableSignal(domain) {

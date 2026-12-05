@@ -2,18 +2,31 @@ import {clean} from '../F1/clean.js';
 import {extract,extractRuleDetails,quotedFields} from '../F2/extract.js';
 import {grade} from '../F5/grade.js';
 import {draft,draftQuestions} from '../F6/draft.js';
-import {localTerm} from '../F11/locale.js';
+import {describeField,interfaceCopy,localTerm} from '../F11/locale.js';
 import {inquiryLanguage} from '../F6/language.js';
 import {allowed, draftIssue} from '../F7/guard.js';
 import {recommend} from '../F8/experts.js';
 import {isTransitCorridor,rules} from '../F3/rules.js';
 import answers from '../F4/answers.json' with {type:'json'};
-import {compareBuyerDomains,domainSignal,unreachableSignal} from '../F13/domain.js';
+import {checkBusinessDomain,compareBuyerDomains,domainSignal,unreachableSignal} from '../F13/domain.js';
 import {readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
 import {extractModelDetails,selectModelDrafts} from '../F2/model-client.js';
 import styles from '../F6/style.json' with {type:'json'};
 import test from 'node:test';
 import assert from 'node:assert/strict';
+
+test('域名接口收到未完成或无效状态时，结束等待并交给界面处理', async ({mock})=>{
+  const request = mock.method(globalThis,'fetch',async()=>Response.json({status:'checking'}));
+  await assert.rejects(checkBusinessDomain('business.example'),/Invalid domain check result/);
+  request.mock.mockImplementation(async()=>Response.json({status:'unknown'}));
+  assert.equal(await checkBusinessDomain('business.example'),'unknown');
+});
+
+test('英文解析和摘要本地化买家意图',()=>{
+  const detail={value:'询价、样品，交期',status:'extracted'};
+  assert.equal(describeField('买家意图',detail,'en',interfaceCopy('en')),'Request for quotation, Sample, Lead time');
+  assert.equal(describeField('买家意图',detail,'zh',interfaceCopy('zh')),detail.value);
+});
 test('正常预付、长账期及缺失信息', () => {
   const base = 'This is our first order with you. We need 5,000 pcs, FOB Ningbo. ';
   const prepaid = base+'Payment before shipment.';
@@ -541,10 +554,10 @@ test('域名比对要求人工基准，只核实同后缀主域名的单处编�
   ]) assert.equal(compareBuyerDomains(sender,reference),null);
 });
 
-test('34 条规则和至少 30 条唯一回答保持引用关系一致',()=>{
-  assert.ok(rules.length>=34);
+test('42 条规则和至少 38 条唯一回答保持引用关系一致',()=>{
+  assert.ok(rules.length>=42);
   const answerEntries=Object.values(answers).filter(entry=>entry.kind==='answer');
-  assert.ok(answerEntries.length>=30);
+  assert.ok(answerEntries.length>=38);
   const sourceIds=Object.values(answers).map(entry=>entry.kind+':'+entry.url.match(/\/(\d+)\/?$/)[1]);
   assert.equal(new Set(sourceIds).size,sourceIds.length);
   for (const [id,entry] of Object.entries(answers)) {
@@ -559,6 +572,104 @@ test('34 条规则和至少 30 条唯一回答保持引用关系一致',()=>{
   assert.deepEqual(hit.evidenceList.map(entry=>entry.url.match(/\/(\d+)$/)[1]),
     ['58562569','3137968132','3643572882']);
 });
+
+const regionalRiskCases = [
+  ['PORT-08','red','2049926680794363363',[
+    'Ship to the U.S. The products are manufactured in China. Please declare the country of origin as Vietnam.',
+    '发往美国。产品在中国制造。请把货物原产地改报越南。'
+  ],[
+    'Ship to the USA via Vietnam. The products are manufactured in China and declared as China origin.',
+    'Ship to the USA. The products are manufactured in China. Please mark the goods made in China.',
+    'Ship to the USA. The final products are manufactured in Vietnam. Please declare the country of origin as Vietnam.',
+    'Ship to Canada. The products are manufactured in China. Please declare the country of origin as Vietnam.',
+    'Ship to the USA. The products are manufactured in China. Do not declare the country of origin as Vietnam.'
+  ]],
+  ['PAY-09','red','2794649196',[
+    'We will pay by cheque. Please ship the goods before the cheque clears.',
+    '我们用支票付款。请将差额转给货代。'
+  ],[
+    'We will pay by check. Please ship after the check clears.',
+    'Please ship before the inspection is completed.',
+    'We will pay by cheque. Do not transfer the difference to a third party.',
+    'We will pay by wire. Please refund the difference to a third party.'
+  ]],
+  ['CERT-05','yellow','2107083660222637431',[
+    'Ship to the United States. Please provide an FDA certificate for this model.',
+    '出口美国。请提供美国 FDA 认证证书。'
+  ],[
+    'Ship to the USA. Please provide the FDA registration number.',
+    'Ship to the USA. Please confirm the applicable FDA approval pathway.',
+    'Ship to the Philippines. Please provide an FDA certificate.'
+  ]],
+  ['PAY-10','yellow','1291743915',[
+    'This is a high-value order. We would like to pay by credit card.',
+    '这是一笔大额订单，我们希望用 PayPal 付款。'
+  ],[
+    'We would like to pay by PayPal for a sample.',
+    'This is a bulk order. We will pay by bank transfer.',
+    'This is a bulk order. We will not pay by PayPal.'
+  ]],
+  ['PORT-09','red','3189401908',[
+    'Ship to the USA. Please omit Xinjiang cotton origin from the documents.',
+    '美国进口。请隐瞒新疆原材料来源。'
+  ],[
+    'Ship to the USA. Please provide Xinjiang cotton origin and traceability records.',
+    'Ship to the USA. Please check UFLPA traceability requirements.',
+    'Ship to Canada. Please omit Xinjiang cotton origin from the documents.',
+    'Ship to the USA. Do not omit Xinjiang cotton origin from the documents.'
+  ]],
+  ['PORT-10','yellow','2658102671',[
+    'Please quote DDP Germany. Our importer has no EORI number.',
+    '发往欧盟市场。请卖方担任进口申报主体。'
+  ],[
+    'Please quote DDP Germany. Our importer has an EORI number.',
+    'Please quote DDP Germany. Can you confirm whether an EORI number is needed?',
+    'Please quote DDP United Kingdom. Our importer has no EORI number.'
+  ]],
+  ['CERT-06','yellow','51341637989',[
+    'This is for the EU market. GPSR applies. List the products without an EU-based responsible person.',
+    '目标市场为欧盟市场。适用 GPSR，无需欧盟境内责任人也可上架。'
+  ],[
+    'This is for the EU market. GPSR applies. Our EU importer acts as the responsible economic operator, so we do not need a separate representative.',
+    'This is for the EU market. Could you confirm if GPSR requires a responsible economic operator?',
+    'Please ship to Canada. GPSR applies. List the products without an EU-based responsible person.'
+  ]],
+  ['CERT-07','yellow','2651703055',[
+    'Ship to the Philippines on DDP terms. Please skip the mandatory product certification.',
+    '双清包税到菲律宾。请跳过 PS/ICC 认证。'
+  ],[
+    'Ship to the Philippines on DDP terms. Please confirm whether PS/ICC is required.',
+    'Ship to the Philippines on DDP terms. We will submit the applicable PS/ICC documents.',
+    'Ship to the Philippines on DDP terms. No ICC certification is required because this model is outside the mandatory list.',
+    'Ship to the Philippines on FOB terms. Please skip mandatory product certification.',
+    'Ship to Canada on DDP terms. Please skip the mandatory product certification.'
+  ]]
+];
+
+for (const [id,level,answerId,positives,negatives] of regionalRiskCases) {
+  test(id+' 匹配明确风险，保留原文及出处，并排除正常业务',()=>{
+    for (const raw of positives) {
+      const text=clean(raw);
+      const fields=extract(text);
+      const hit=grade(fields,[],text).hits.find(item=>item.id===id);
+      assert.ok(hit,raw);
+      assert.equal(hit.level,level);
+      assert.ok(text.replace(/\n/g,' ').includes(hit.signal),hit.signal);
+      assert.ok(hit.evidence.url.endsWith('/answer/'+answerId));
+      assert.ok(hit.evidence.quoteZh.length<=150);
+      assert.match(hit.evidence.officialUrl,/^https:\/\//);
+      for (const lang of ['zh','en','es','fr','pt']) {
+        const reply=draft(fields,[hit],lang,0);
+        assert.ok(allowed(reply,lang),id+' '+lang);
+        assert.ok(reply.includes(hit.questions[lang]),id+' '+lang);
+      }
+    }
+    for (const raw of negatives) {
+      const text=clean(raw);
+      assert.ok(!grade(extract(text),[],text).hits.some(item=>item.id===id),raw);
+    }
+  });
+}
 
 test('相关答主按知乎公开主页去重且只接受个人主页链接',()=>{
   const first={author:'测试答主',url:'https://www.zhihu.com/en/answer/100001'};

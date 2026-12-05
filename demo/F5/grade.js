@@ -1,12 +1,12 @@
 import {rules, evaluateRule} from '../F3/rules.js';
 import {findEvidence} from '../F4/evidence.js';
 
-export function grade(fields, extra = [], cleanedText = '', domainComparison = null) {
+export function grade(fields, extra = [], cleanedText = '', domainComparison = null, latest = cleanedText) {
   const hits = [...extra];
   const needsConfirmation = [];
   const needsConfirmationEn = [];
   for (const rule of rules) {
-    const evaluated = evaluateRule(rule, fields, cleanedText, extra, domainComparison);
+    const evaluated = evaluateRule(rule, fields, cleanedText, extra, domainComparison, latest);
     if (!evaluated) continue;
     if (evaluated.needsConfirmation) {
       needsConfirmation.push(evaluated.needsConfirmation);
