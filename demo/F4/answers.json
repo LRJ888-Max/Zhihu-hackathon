@@ -507,5 +507,149 @@
     "ruleIds": [
       "CERT-04"
     ]
+  },
+  "PORT-E07": {
+    "kind": "answer",
+    "title": "对美国出口商品，可以通过把货先运到其他国家再运到美国来避免高额关税吗?",
+    "titleEn": "Can shipping through a third country change U.S. tariff treatment?",
+    "author": "贸易合规观察",
+    "editedOn": "2026-06-15",
+    "url": "https://www.zhihu.com/question/5190160835/answer/2049926680794363363",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-04",
+    "publication": "pending",
+    "summary": "答主讨论了第三国中转与改变原产地所需的实际加工之间的区别。",
+    "summaryEn": "The answer distinguishes third-country transit from processing that may change origin.",
+    "quoteZh": "足以改变原产地的真实制造变化",
+    "officialUrl": "https://www.cbp.gov/sites/default/files/2024-12/vol_58_no_48_complete.pdf#page=11",
+    "ruleIds": [
+      "PORT-08"
+    ]
+  },
+  "PAY-E08": {
+    "kind": "answer",
+    "title": "香港支票骗局，你知道多少？",
+    "titleEn": "How do check scams work?",
+    "author": "Mia Lai",
+    "editedOn": "2022-12-09",
+    "url": "https://www.zhihu.com/question/571437518/answer/2794649196",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-04",
+    "publication": "pending",
+    "summary": "答主描述了收到支票入账通知到资金确认之间的时间差。",
+    "summaryEn": "The answer discusses the gap between a deposit notification and final clearance.",
+    "quoteZh": "存入支票你会收到手机短信提示，但不是真正的到账",
+    "officialUrl": "https://consumer.ftc.gov/articles/how-spot-avoid-and-report-fake-check-scams",
+    "ruleIds": [
+      "PAY-09"
+    ]
+  },
+  "CERT-E08": {
+    "kind": "answer",
+    "title": "FDA注册、FDA检测与FDA批准之间的区别是什么？还有FDA认证，这几个是同一个东西吗？",
+    "titleEn": "How do FDA registration, testing and approval differ?",
+    "author": "安巨认证-老周",
+    "editedOn": "2026-11-20",
+    "url": "https://www.zhihu.com/question/8937237877/answer/2107083660222637431",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-04",
+    "publication": "pending",
+    "summary": "答主区分登记备案与产品获准，提醒核对买家实际需要的文件类别。",
+    "summaryEn": "The answer distinguishes registration from product approval.",
+    "quoteZh": "一个是记录在册，一个是产品获准",
+    "officialUrl": "https://www.fda.gov/medical-devices/consumers-medical-devices/are-there-fda-registered-or-fda-certified-medical-devices-how-do-i-know-what-fda-approved",
+    "ruleIds": [
+      "CERT-05"
+    ]
+  },
+  "PAY-E09": {
+    "kind": "answer",
+    "title": "什么是拒付？",
+    "titleEn": "What is a chargeback?",
+    "author": "AsiaBill",
+    "editedOn": "2020-06-19",
+    "url": "https://www.zhihu.com/question/401480279/answer/1291743915",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-04",
+    "publication": "pending",
+    "summary": "答主说明持卡人可以向发卡机构提出交易争议。",
+    "summaryEn": "The answer describes how a cardholder can raise a dispute with their bank.",
+    "quoteZh": "可以向银行申请拒付账单上的某笔交易",
+    "officialUrl": "https://www.paypal.com/us/brc/article/customer-disputes-claims-chargebacks-bank-reversals",
+    "ruleIds": [
+      "PAY-10"
+    ]
+  },
+  "PORT-E08": {
+    "kind": "answer",
+    "title": "美国签署的涉疆法案里面都是什么内容呢？",
+    "titleEn": "What does the U.S. Uyghur Forced Labor Prevention Act cover?",
+    "author": "Unicorn",
+    "editedOn": "2023-08-30",
+    "url": "https://www.zhihu.com/question/402262366/answer/3189401908",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-04",
+    "publication": "pending",
+    "summary": "回答转述了涉疆产品原料和生产范围。进口要求及适用范围可查美国海关原文。",
+    "summaryEn": "The answer discusses origin coverage. The CBP guidance gives the applicable import requirements.",
+    "quoteZh": "部分或全部在中国新疆地区开采、生产、制造",
+    "officialUrl": "https://content.govdelivery.com/accounts/USDHSCBP/bulletins/31c04f3",
+    "ruleIds": [
+      "PORT-09"
+    ]
+  },
+  "PORT-E09": {
+    "kind": "answer",
+    "title": "德国VAT与EORI如何申请，两者有何区别？什么情况下需要申请德国VAT税号？",
+    "titleEn": "What is the difference between German VAT registration and EORI?",
+    "author": "阿星",
+    "editedOn": "2022-09-03",
+    "url": "https://www.zhihu.com/question/289178445/answer/2658102671",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-04",
+    "publication": "pending",
+    "summary": "回答讨论了 EORI 在海关申报中的用途，并区分了 EORI 与 VAT 登记。",
+    "summaryEn": "The answer describes the use of EORI in customs declarations and distinguishes it from VAT.",
+    "quoteZh": "进出口海关申报的必备号码",
+    "officialUrl": "https://taxation-customs.ec.europa.eu/customs/customs-procedure-imports-and-exports/customs-operations/economic-operators-registration-and-identification-number-eori_en",
+    "ruleIds": [
+      "PORT-10"
+    ]
+  },
+  "CERT-E09": {
+    "kind": "answer",
+    "title": "如何制作欧盟GPSR标签？",
+    "titleEn": "What information belongs on an EU GPSR label?",
+    "author": "赛狐ERP",
+    "editedOn": "2024-12-09",
+    "url": "https://www.zhihu.com/question/6354608569/answer/51341637989",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-04",
+    "publication": "pending",
+    "summary": "答主列举 GPSR 标签上可能要填写的责任方信息，适用主体以法规第 16 条为准。",
+    "summaryEn": "The answer discusses responsible party information. Article 16 specifies the applicable operator roles.",
+    "quoteZh": "欧盟责任人（欧代）信息",
+    "officialUrl": "https://eur-lex.europa.eu/eli/reg/2023/988/oj/eng",
+    "ruleIds": [
+      "CERT-06"
+    ]
+  },
+  "CERT-E10": {
+    "kind": "answer",
+    "title": "电子产品出口到菲律宾需要哪些认证？",
+    "titleEn": "What certification may be required for exports of electronics to the Philippines?",
+    "author": "知乎用户",
+    "editedOn": "2023-07-19",
+    "url": "https://www.zhihu.com/question/550230088/answer/2651703055",
+    "verification": "visible-official-answer",
+    "verifiedOn": "2026-12-04",
+    "publication": "pending",
+    "summary": "答主提出先查产品是否在菲律宾强制认证目录中，再确定具体的认证安排。",
+    "summaryEn": "The answer recommends checking whether the product is on the Philippine mandatory certification list.",
+    "quoteZh": "要看出口产品是否在菲律宾强制认证目录清单中",
+    "officialUrl": "https://bps.dti.gov.ph/product-certification/ps-and-icc-marks",
+    "ruleIds": [
+      "CERT-07"
+    ]
   }
 }

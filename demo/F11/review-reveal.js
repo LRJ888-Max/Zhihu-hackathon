@@ -4,8 +4,8 @@ const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : 
 const split = text=>segmenter ? Array.from(segmenter.segment(text),item=>item.segment) : Array.from(text);
 const durationLimits = [1200, 1550, 2100];
 
-export function useReviewReveal(id, sections) {
-  const [progress, setProgress] = useState(null);
+export function useReviewReveal(id, sections, restored = false) {
+  const [progress, setProgress] = useState(()=>restored ? {id,step:sections.length,count:0} : null);
   const current = progress?.id===id ? progress : null;
   const step = current?.step ?? 0;
   const count = current?.count ?? 0;

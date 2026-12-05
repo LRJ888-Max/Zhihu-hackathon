@@ -263,5 +263,91 @@
     "version": "0.1.0",
     "effectiveDate": null,
     "businessReview": "pending"
+  },
+  {
+    "id": "PORT-08",
+    "dimension": "目的国及港口",
+    "field": "目的国",
+    "signalDescription": "美国订单明确要求将中国原产货物申报或标记为其他国家原产",
+    "market": "US",
+    "context": [
+      "\\b(?:made|manufactured|produced) in China\\b|\\b(?:Chinese|China) origin\\b|中国(?:制造|生产|原产)|(?:原产于|产自|产地为)中国"
+    ],
+    "pattern": "\\b(?:declare|label|mark|list|state) (?:them|the goods|the products?|the shipment) (?:as )?(?:(?:made in|originating in|from) (?:Vietnam|Malaysia|Mexico|Thailand|Indonesia)|(?:of )?(?:Vietnamese|Malaysian|Mexican|Thai|Indonesian) origin)\\b|\\b(?:declare|label|mark|list) (?:the )?(?:country of )?origin as (?:Vietnam|Malaysia|Mexico|Thailand|Indonesia|another country)\\b|(?:把|将)(?:这批)?(?:货物|产品|货)(?:的)?(?:原产地)?(?:改报|伪报|虚报|标为|标成|申报为|填为)(?:越南|马来西亚|墨西哥|泰国|印尼|其他国家)|(?:原产地|产地)(?:证书)?(?:改报|虚报|伪报|填成|改填)(?:越南|马来西亚|墨西哥|泰国|印尼|其他国家)",
+    "reason": "询盘提及中国原产货物，同时要求申报为其他产地，存在申报与生产事实不一致的风险。",
+    "reasonEn": "The requested origin declaration appears inconsistent with where the goods were produced.",
+    "action": "核实生产地点和实际加工工序，按适用原产地规则核对文件后再安排出货。",
+    "actionEn": "Verify where the goods were produced and what processing took place, then check the documents against the applicable origin rules.",
+    "level": "red",
+    "weight": 2,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "PORT-E07"
+    ],
+    "questions": {
+      "zh": "请确认实际生产地点、加工工序及拟使用的原产地单据。",
+      "en": "Could you confirm the actual production location, processing steps, and proposed origin documents?",
+      "es": "¿Puede confirmar el lugar de producción, las etapas de transformación y los documentos de origen previstos?",
+      "fr": "Pouvez-vous confirmer le lieu de production, les étapes de transformation et les documents d’origine prévus ?",
+      "pt": "Pode confirmar o local de produção, as etapas de transformação e os documentos de origem previstos?"
+    }
+  },
+  {
+    "id": "PORT-09",
+    "dimension": "目的国及港口",
+    "field": "目的国",
+    "signalDescription": "美国进口订单明确要求隐瞒涉疆或 UFLPA 相关原料来源或溯源文件",
+    "market": "US",
+    "context": [],
+    "pattern": "\\b(?:hide|conceal|omit|remove|leave out|withhold) (?:any |all |the )?(?:mention of |references? to |records? (?:of|for) |documents? (?:on|for|showing) )?(?:Xinjiang(?:[- ]sourced)?|UFLPA)(?: (?:raw materials?|cotton|origin|suppliers?|sourcing|traceability|documents?|records?)){0,4}\\b|\\b(?:do not|don['’]t) (?:disclose|declare|mention|report) (?:the )?(?:Xinjiang|UFLPA)(?: (?:raw materials?|cotton|origin|suppliers?|sourcing|traceability)){0,4}\\b|(?:隐瞒|删去|删除|掩盖|省略|不披露|不要披露|不申报|不要写)(?:来自|产自|涉)?(?:新疆|UFLPA\\s*相关)(?:的)?(?:原料|原材料|供应商|棉花|来源|产地|溯源|追溯|证明|文件)",
+    "reason": "询盘要求隐瞒原料来源，可能影响美国进口审查所需的供应链可追溯性。",
+    "reasonEn": "The requested omission may prevent verification of supply-chain origin during U.S. import review.",
+    "action": "请合规人员查明供应商及原料来源，核对完整追溯资料及适用的进口要求。",
+    "actionEn": "Verify supplier and material origins and review the complete traceability documents with the compliance team.",
+    "level": "red",
+    "weight": 2,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "PORT-E08"
+    ],
+    "questions": {
+      "zh": "请确认原料来源、供应商及可用于进口审查的完整溯源材料。",
+      "en": "Could you confirm the material origins, suppliers, and complete traceability documents for import review?",
+      "es": "¿Puede confirmar el origen de los materiales, los proveedores y los documentos completos de trazabilidad para la revisión de importación?",
+      "fr": "Pouvez-vous confirmer l’origine des matières, les fournisseurs et les documents complets de traçabilité pour le contrôle à l’importation ?",
+      "pt": "Pode confirmar a origem dos materiais, os fornecedores e os documentos completos de rastreabilidade para a análise de importação?"
+    }
+  },
+  {
+    "id": "PORT-10",
+    "dimension": "目的国及港口",
+    "field": "目的国",
+    "signalDescription": "欧盟进口申报缺少 EORI，或明确要求卖家担任登记进口商",
+    "market": "EU",
+    "context": [],
+    "pattern": "\\b(?:we|our (?:company|importer)|the (?:importer|declarant)) (?:have no|do not have|don['’]t have|lack|has no|does not have|lacks) (?:an? )?EORI(?: number)?\\b|\\b(?:an? )?EORI(?: number)? (?:is missing|is unavailable|has not been issued yet)\\b|\\b(?:you must|you need to|please|we require you to|the seller must|the seller will) (?:act|serve|register|be listed) as (?:the )?importer of record\\b|(?:我们|买方|我方|进口商|申报方)(?:尚未取得|没有|还没有|缺少|无)\\s*EORI(?:号|号码)?|(?:请|要求|必须由|需要|由)(?:你方|贵方|你们|卖方)(?:担任|充当|作为|登记为)(?:登记进口商|进口申报主体|进口商)|\\b(?:no tenemos|não temos) (?:un |um )?(?:número )?EORI\\b",
+    "reason": "欧盟清关涉及申报主体及其注册信息，缺少 EORI 或要求卖方担任进口商时须先核实角色和资格。",
+    "reasonEn": "EU customs clearance depends on the declarant’s role and registration. Confirm both before agreeing to the proposed arrangement.",
+    "action": "核对谁负责进口申报、拟使用哪个主体的 EORI，以及其授权和税费责任。",
+    "actionEn": "Identify the importer and declarant, verify the EORI and authority, and clarify duties and taxes.",
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "PORT-E09"
+    ],
+    "questions": {
+      "zh": "请确认进口申报主体、其 EORI 号码及税费责任由谁承担。",
+      "en": "Could you confirm the import declarant, their EORI number, and who will be responsible for duties and taxes?",
+      "es": "¿Puede confirmar quién presenta la declaración, su número EORI y quién asume los derechos e impuestos?",
+      "fr": "Pouvez-vous confirmer le déclarant à l’importation, son numéro EORI et la partie responsable des droits et taxes ?",
+      "pt": "Pode confirmar o declarante da importação, seu número EORI e quem será responsável pelos direitos e impostos?"
+    }
   }
 ]

@@ -18,6 +18,14 @@ function displayDate(value, locale) {
 
 const mailStorageKey = 'kanshan.mail.sessions.v1';
 const waStorageKey = 'kanshan.wa.token.v1';
+const gmailSession = 'gmail-oauth';
+
+function rememberWhatsAppToken(token) {
+  try {
+    if (token) localStorage.setItem(waStorageKey,token);
+    else localStorage.removeItem(waStorageKey);
+  } catch { /* The current tab can still use the session. */ }
+}
 
 function rememberedMail() {
   try { return JSON.parse(localStorage.getItem(mailStorageKey)) ?? {}; }
@@ -45,8 +53,9 @@ function skipAutoMail(provider, signOut=false) {
 }
 
 async function request(path, data, key='', signal, waToken='') {
+  const mailHeader = key===gmailSession ? {'X-Gmail-OAuth':'1'} : key ? {'X-Session':key} : {};
   const response = await fetch('/mail-api/'+path, {
-    method:'POST', headers:{'Content-Type':'application/json', ...(key ? {'X-Session':key} : {}),
+    method:'POST', headers:{'Content-Type':'application/json', ...mailHeader,
       ...(waToken ? {'X-WA-Session':waToken} : {})},
     body:JSON.stringify(data), signal
   });
@@ -59,6 +68,11 @@ async function request(path, data, key='', signal, waToken='') {
 }
 
 export const mailChannels = [['qq','QQ 邮箱','QQ Mail'], ['gmail','Gmail','Gmail'], ['custom','其他 / 企业邮箱','Other / IMAP'], ['whatsapp','WhatsApp','WhatsApp']];
+export function sameInboxMessage(left, right) {
+  return Boolean(left?.uid && left.uid===right?.uid && left.provider===right.provider &&
+    left.mailbox?.toLowerCase()===right.mailbox?.toLowerCase() && left.date===right.date &&
+    left.from===right.from && left.body===right.body);
+}
 const customImap = new Map([
   ['163.com','imap.163.com'], ['126.com','imap.126.com'], ['yeah.net','imap.yeah.net'],
   ['foxmail.com','imap.qq.com'], ['sina.com','imap.sina.com'], ['sina.cn','imap.sina.com'],
@@ -72,13 +86,12 @@ const customWebmail = new Map([
   ['exmail.qq.com','https://exmail.qq.com/'], ['qiye.aliyun.com','https://qiye.aliyun.com/'],
   ['zoho.com','https://mail.zoho.com/'], ['zohomail.com','https://mail.zoho.com/']
 ]);
-const emptyAccount = {address:'', code:'', imapHost:'', resolvedHost:'', token:'', items:[], selected:null, canDraft:false,
+const emptyAccount = {address:'', code:'', imapHost:'', resolvedHost:'', token:'', items:[], canDraft:false,
   processed:[], status:'', autoConnecting:true};
 const draftUrls = {qq:'https://mail.qq.com/', gmail:'https://mail.google.com/mail/#drafts'};
 
-export default function Mailbox({onChoose, onSignOut, onActionStateChange, onChannelChange, draftSource, draft, editingDraft, locale}) {
-  const [channel,setChannel] = useState('qq');
-  const [whatsAppOpened,setWhatsAppOpened] = useState(false);
+export default function Mailbox({onChoose, onSignOut, onActionStateChange, channel, onChannelChange, draftSource, selection, draft, editingDraft, locale, separate = false}) {
+  const [whatsAppOpened,setWhatsAppOpened] = useState(channel==='whatsapp');
   const [waConnected,setWaConnected] = useState(false);
   const [accounts,setAccounts] = useState({qq:emptyAccount,gmail:emptyAccount,custom:emptyAccount});
   const updateAccount = useCallback((provider, change)=>{
@@ -90,8 +103,7 @@ export default function Mailbox({onChoose, onSignOut, onActionStateChange, onCha
   const isConnected = id=>id === 'whatsapp' ? waConnected : Boolean(accounts[id].token);
 
   function selectChannel(id) {
-    setChannel(id);
-    onChannelChange?.(id);
+    onChannelChange(id);
     if (id==='whatsapp') setWhatsAppOpened(true);
   }
 
@@ -112,10 +124,10 @@ export default function Mailbox({onChoose, onSignOut, onActionStateChange, onCha
     {mailChannels.filter(([id])=>id!=='whatsapp').map(([provider,zh,label])=><div key={provider} hidden={channel!==provider} className="desk-inbox-channel">
       <EmailInbox provider={provider} label={en ? label : zh} account={accounts[provider]} updateAccount={updateAccount}
         countTarget={channel===provider ? countTarget : null}
-        {...{onChoose,onSignOut,onActionStateChange,draftSource,draft,editingDraft,locale}}/>
+        {...{onChoose,onSignOut,onActionStateChange,draftSource,selection,draft,editingDraft,locale,separate}}/>
     </div>)}
     {whatsAppOpened && <div hidden={channel!=='whatsapp'} className="desk-inbox-channel">
-      <WhatsAppInbox {...{onChoose,onSignOut,locale}} onConnectedChange={setWaConnected}
+      <WhatsAppInbox {...{onChoose,onSignOut,selection,locale}} onConnectedChange={setWaConnected}
         countTarget={channel==='whatsapp' ? countTarget : null}/>
     </div>}
   </section>;
@@ -142,13 +154,17 @@ function InboxRow({item, sender, contact, subject, status, active, busy, onChoos
   </li>;
 }
 
-function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOut, onActionStateChange, draftSource, draft, editingDraft, locale, countTarget}) {
-  const {address,code,imapHost,resolvedHost,token,autoConnecting,items,selected,status,canDraft,processed} = account;
+function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOut, onActionStateChange, draftSource, selection, draft, editingDraft, locale, countTarget, separate}) {
+  const {address,code,imapHost,resolvedHost,token,autoConnecting,items,status,canDraft,processed} = account;
+  const selected = selection?.provider===provider ? selection : null;
   const update = useCallback(change=>updateAccount(provider,change),[provider,updateAccount]);
   const [busy,setBusy] = useState(false);
   const [loading,setLoading] = useState(false);
   const [refresh,setRefresh] = useState(0);
   const [filter,setFilter] = useState('all');
+  const [gmailConfigured,setGmailConfigured] = useState(false);
+  const [useAppPassword,setUseAppPassword] = useState(false);
+  const [gmailNotice] = useState(()=>provider==='gmail' ? new URLSearchParams(window.location.search).get('gmail') : null);
   const running = useRef(false);
   const en = locale === 'en';
   const t = interfaceCopy(locale);
@@ -166,17 +182,36 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
     update(previous=>previous.token===oldToken ? {...emptyAccount,autoConnecting:false} : {});
     setFilter('all');
     setLoading(false);
-  },[provider,update]);
+    onSignOut?.(provider);
+  },[provider,update,onSignOut]);
   const rememberConnection = useCallback((result,token)=>{
     const session = {token,address:result.address,imapHost:result.imapHost ?? '',canDraft:result.canDraft};
-    rememberMail(provider,session);
+    if (token===gmailSession) rememberMail(provider,null,rememberedMail()[provider]?.token);
+    else rememberMail(provider,session);
     update({...session,code:'',status:'',resolvedHost:session.imapHost});
   },[provider,update]);
+  useEffect(()=>{
+    if (!gmailNotice) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('gmail');
+    window.history.replaceState(window.history.state, '', url);
+  },[gmailNotice]);
   useEffect(() => {
     const controller = new AbortController();
     async function connectConfiguredMailbox() {
       const savedToken = rememberedMail()[provider]?.token;
       try {
+        if (gmail) {
+          const response = await fetch('/mail-api/gmail/oauth/status',{signal:controller.signal});
+          const oauth = response.ok ? await response.json() : null;
+          if (controller.signal.aborted) return;
+          setGmailConfigured(oauth?.configured===true);
+          if (oauth?.account) {
+            rememberConnection(oauth.account,gmailSession);
+            return;
+          }
+          if (oauth?.configured && !savedToken) return;
+        }
         if (savedToken) {
           const result = await request('session',{},savedToken,controller.signal);
           if (!controller.signal.aborted) rememberConnection(result,savedToken);
@@ -186,7 +221,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
         }
       } catch (error) {
         if (!controller.signal.aborted) {
-          if (savedToken && error.message === 'MAIL_SESSION_EXPIRED') rememberMail(provider,null,savedToken);
+          if (savedToken && error.message === 'MAIL_SESSION_EXPIRED') clearConnection(savedToken);
           else update({status:error.message});
         }
       } finally {
@@ -199,7 +234,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
       clearTimeout(timer);
       controller.abort();
     };
-  }, [provider,rememberConnection,update]);
+  }, [provider,gmail,rememberConnection,update,clearConnection]);
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
@@ -209,7 +244,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
       syncing = true;
       setLoading(true);
       try {
-        const result = await request('list',{},token,controller.signal);
+        const result = await request('list',{separate},token,controller.signal);
         if (!controller.signal.aborted) update(previous=>previous.token===token ? {items:result.items} : {});
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -226,7 +261,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
       controller.abort();
       clearInterval(timer);
     };
-  }, [token, refresh, clearConnection, update]);
+  }, [token, refresh, clearConnection, update, separate]);
   const run = useCallback(async (action, draftUid)=>{
     if (running.current) return;
     running.current = true;
@@ -252,16 +287,17 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
     }
   },[clearConnection,token,update]);
   function choose(item) {
-    const source = {...item,provider};
-    update({selected:source,status:''});
+    const source = {...item,provider,mailbox:address};
+    update({status:''});
     onChoose(source);
   }
   const isProcessed = item=>item.processed===true || processed.includes(item.uid);
   const visible = filter==='all' ? items : items.filter(item=>isProcessed(item)===(filter==='processed'));
-  const liveSelection = items.find(item=>item.uid===selected?.uid);
+  const liveSelection = selected?.mailbox?.toLowerCase()===address.toLowerCase() && items.find(item=>item.uid===selected.uid && item.date===selected.date
+    && item.from===selected.from && item.body===selected.body);
   const saved = Boolean(liveSelection && isProcessed(liveSelection));
   const unconfirmed = Boolean(liveSelection?.unconfirmed);
-  const draftMatchesSelection = draftSource===selected;
+  const draftMatchesSelection = sameInboxMessage(draftSource,selected);
   const canWrite = Boolean(token && !busy && canDraft && liveSelection && draft && !saved && !unconfirmed && draftMatchesSelection);
   const writeDraft = useCallback(()=>{
     if (!canWrite) return;
@@ -272,7 +308,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
       update(previous=>({processed:[...previous.processed,uid],status:savedStatus}));
     },uid);
   },[canWrite, selected, run, draft, token, savedStatus, update]);
-  const hasSelection = Boolean(token && selected);
+  const hasSelection = Boolean(token && liveSelection);
   useEffect(()=>{
     if (draftSource?.provider === provider) {
       onActionStateChange?.({visible:hasSelection, canWrite, busy, saved, unconfirmed,
@@ -292,7 +328,16 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
   return <>
     {countTarget && createPortal(visible.length+' '+(en ? (visible.length===1 ? 'message' : 'messages') : '封'),countTarget)}
     {autoConnecting ? <p role="status" className="desk-mail-status">{en ? 'Connecting configured mailbox…' : '正在自动连接邮箱…'}</p>
-      : !token ? <form className="desk-mail-form" onSubmit={event=>{
+      : !token ? gmail && !useAppPassword ? <div className="desk-mail-form">
+        <form action="/mail-api/gmail/oauth/login" method="post">
+          <button className={button+' desk-primary'} disabled={!gmailConfigured}>{t.gmailOAuthConnect}</button>
+        </form>
+        {!gmailConfigured && <p role="status" className="text-xs text-neutral-600">{t.gmailOAuthSetup}</p>}
+        {gmailNotice && gmailNotice!=='connected' && <p role="status" className="text-xs text-amber-800">
+          {({cancelled:t.gmailOAuthCancelled,scope:t.gmailOAuthScope,state:t.gmailOAuthState})[gmailNotice] ?? t.gmailOAuthFailed}
+        </p>}
+        <button type="button" className="desk-text-button self-start" onClick={()=>setUseAppPassword(true)}>{t.gmailUseAppPassword}</button>
+      </div> : <form className="desk-mail-form" onSubmit={event=>{
       event.preventDefault();
       run(async()=>{
         const result=await request('connect',{address,code,provider,...(custom && {imapHost})});
@@ -309,6 +354,7 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
         ? 'Enable Google 2-Step Verification and generate a 16-character App password. This device needs access to imap.gmail.com:993.'
         : '请先开启 Google 两步验证并生成 16 位应用专用密码，确认本机可访问 imap.gmail.com:993。'}</p>}
       <button disabled={busy} className={button}>{en ? 'Connect' : '连接邮箱'}</button>
+      {gmail && <button type="button" className="desk-text-button self-start" onClick={()=>setUseAppPassword(false)}>{t.gmailOAuthConnect}</button>}
       <p className="text-xs text-neutral-500">{t.mailRememberHint}</p>
     </form> : <>
       <div className="desk-inbox-status">
@@ -320,7 +366,6 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
           }
           skipAutoMail(provider,true);
           clearConnection(token);
-          onSignOut?.(provider);
         })}>{t.mailSignOut}</button>
         <button className="desk-text-button desk-inbox-refresh" disabled={busy || loading} onClick={()=>{update({status:''});setRefresh(refresh+1);}}>
           {loading ? (en ? 'Syncing…' : '正在同步…') : (en ? '↻ Refresh inbox' : '↻ 刷新收件箱')}
@@ -359,12 +404,11 @@ function EmailInbox({provider, label, account, updateAccount, onChoose, onSignOu
   </>;
 }
 
-function WhatsAppInbox({onChoose, onSignOut, locale, onConnectedChange, countTarget}) {
+function WhatsAppInbox({onChoose, onSignOut, selection, locale, onConnectedChange, countTarget}) {
   const [inbox,setInbox] = useState(null);
   const [status,setStatus] = useState(false);
   const [busy,setBusy] = useState(false);
   const [filter,setFilter] = useState('all');
-  const [selected,setSelected] = useState(null);
   const pending = useRef(null);
   const sessionToken = useRef(null);
   const en = locale === 'en';
@@ -389,20 +433,24 @@ function WhatsAppInbox({onChoose, onSignOut, locale, onConnectedChange, countTar
     if (action !== 'list') setBusy(true);
     setStatus(false);
     try {
-      if (sessionToken.current === null) {
-        try { sessionToken.current = localStorage.getItem(waStorageKey) ?? ''; }
-        catch { sessionToken.current = ''; }
+      if (sessionToken.current === null || action === 'qr/start') {
+        try { sessionToken.current = localStorage.getItem(waStorageKey) ?? sessionToken.current ?? ''; }
+        catch { /* Keep the token already held by this tab. */ }
+      }
+      if (action === 'qr/start' && !sessionToken.current) {
+        const bytes = crypto.getRandomValues(new Uint8Array(32));
+        sessionToken.current = btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+        rememberWhatsAppToken(sessionToken.current);
       }
       const result = await request('whatsapp/'+action,{},'',controller.signal,sessionToken.current);
       if (controller.signal.aborted) return;
       if (result.waSessionToken) {
         sessionToken.current = result.waSessionToken;
-        try { localStorage.setItem(waStorageKey,sessionToken.current); } catch { /* Use the token in this tab. */ }
+        rememberWhatsAppToken(sessionToken.current);
       }
       if (action === 'qr/disconnect') {
         sessionToken.current = '';
-        try { localStorage.removeItem(waStorageKey); } catch { /* Storage is unavailable. */ }
-        setSelected(null);
+        rememberWhatsAppToken('');
         setFilter('all');
         onSignOut?.('whatsapp','qr');
       }
@@ -436,8 +484,7 @@ function WhatsAppInbox({onChoose, onSignOut, locale, onConnectedChange, countTar
   },[load,interval]);
 
   function choose(item) {
-    setSelected(item.uid);
-    onChoose({...item,provider:'whatsapp'});
+    onChoose({...item,provider:'whatsapp',mailbox:account?.phone});
   }
 
   const bridgeError = status || inbox?.bridgeError;
@@ -483,7 +530,7 @@ function WhatsAppInbox({onChoose, onSignOut, locale, onConnectedChange, countTar
     {visible.length ? <ul className="desk-inbox-list desk-thin-scroll">
       {visible.map(item=><InboxRow key={item.uid} item={item} sender={label(item)} contact={item.phone}
         subject={item.body} status={item.processed ? (en ? 'Processed' : '已处理') : (en ? 'Pending' : '待处理')}
-        active={selected===item.uid} onChoose={()=>choose(item)} locale={locale} />)}
+        active={selection?.provider==='whatsapp' && selection.uid===item.uid} onChoose={()=>choose(item)} locale={locale} />)}
     </ul> : <p className="desk-inbox-empty">{!inbox
       ? (en ? 'Loading messages…' : '正在读取消息…')
       : items.length ? (en ? 'No messages match this filter.' : '没有符合筛选条件的消息。')

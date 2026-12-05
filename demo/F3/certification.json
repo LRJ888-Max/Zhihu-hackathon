@@ -113,5 +113,93 @@
       "fr": "Pouvez-vous confirmer le modèle, le marché visé et les documents de conformité du produit requis ?",
       "pt": "Pode confirmar o modelo, o mercado de destino e os documentos de conformidade exigidos para o produto?"
     }
+  },
+  {
+    "id": "CERT-05",
+    "dimension": "认证要求",
+    "field": "认证要求",
+    "signalDescription": "美国市场的询盘明确要求提供笼统的 FDA 认证或证书",
+    "market": "US",
+    "context": [],
+    "pattern": "\\b(?:need|require|request|provide|send|submit|show|attach|share|must have) (?:us )?(?:an? |the |your )?FDA (?:certificat(?:e|ion)|certification certificate)\\b|\\b(?:the )?FDA (?:certificate|certification) is required\\b|(?:请提供|请出示|索要|必须提供|需要提供|要求提供|需有|需要|要求)(?:美国)?\\s*FDA\\s*(?:认证)?证书|(?:请提供|必须提供|需要|要求)(?:美国)?\\s*FDA\\s*认证(?!号|编号|注册|批准|类型|类别|有什么区别|流程)|\\b(?:envíe|envie|fournir) (?:el |o |le )?certificad[oe] (?:de la |da )?FDA\\b",
+    "reason": "FDA 文件随产品类别和监管路径变化，需要明确买家要求的是注册、审批、检测还是其他材料。",
+    "reasonEn": "FDA documentation varies by product and regulatory pathway. The requested document needs to be identified.",
+    "action": "先核对产品类别、用途和买家要求的具体文件，再按对应 FDA 指引核验。",
+    "actionEn": "Confirm the product category, intended use and exact document, then verify it against the relevant FDA guidance.",
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "CERT-E08"
+    ],
+    "questions": {
+      "zh": "请确认产品类别、用途和所需 FDA 文件的准确名称。",
+      "en": "Could you confirm the product category, intended use, and exact name of the FDA document required?",
+      "es": "¿Puede confirmar la categoría, el uso previsto y el nombre exacto del documento de la FDA solicitado?",
+      "fr": "Pouvez-vous confirmer la catégorie du produit, son usage prévu et le nom exact du document FDA demandé ?",
+      "pt": "Pode confirmar a categoria, o uso previsto e o nome exato do documento da FDA solicitado?"
+    }
+  },
+  {
+    "id": "CERT-06",
+    "dimension": "认证要求",
+    "field": "认证要求",
+    "signalDescription": "涉及 GPSR 的欧盟销售明确要求在没有欧盟境内责任经营者的情况下上架或销售",
+    "market": "EU",
+    "context": [
+      "\\bGPSR\\b|欧盟通用产品安全法规"
+    ],
+    "pattern": "\\b(?:list|sell|market|place) (?:the |our |your )?(?:products?|goods|items)(?: (?:in|on) the (?:EU|European) market)? without (?:any |an? )(?:EU(?:[- ](?:based|established))? )?(?:responsible person|responsible economic operator|economic operator established in the EU)\\b|\\b(?:no|without any) EU(?:[- ](?:based|established))? (?:responsible person|responsible economic operator|economic operator) (?:is |will be )?(?:needed|required|assigned)\\b|(?:无须|无需|不用|不必|没有)(?:任何)?(?:欧盟|欧盟境内|欧盟内)(?:的)?(?:责任人|责任方|责任经营者)(?:也|就|即可|仍可|可以|可)*(?:上架|销售|上市|投放)|(?:上架|销售|上市|投放)(?:前)?(?:不需要|无需|无须|不用)(?:任何)?(?:欧盟|欧盟境内)(?:的)?(?:责任人|责任方|责任经营者)",
+    "reason": "适用 GPSR 的产品需要核验欧盟境内承担相应责任的经营者，具体角色取决于供应链安排。",
+    "reasonEn": "Products covered by GPSR require a responsible economic operator established in the EU. The role depends on the supply chain.",
+    "action": "确认产品是否适用 GPSR、哪个欧盟境内主体承担责任，以及上架所需的信息。",
+    "actionEn": "Confirm that GPSR applies, identify the responsible entity in the EU, and check the information required for listing.",
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "CERT-E09"
+    ],
+    "questions": {
+      "zh": "请确认产品适用范围，以及由哪一欧盟境内经营者承担相关责任。",
+      "en": "Could you confirm which requirements apply to this product and which EU-established economic operator will take responsibility?",
+      "es": "¿Puede confirmar qué requisitos se aplican al producto y qué operador establecido en la UE asumirá la responsabilidad?",
+      "fr": "Pouvez-vous confirmer les exigences applicables au produit et l’opérateur établi dans l’UE qui assumera la responsabilité ?",
+      "pt": "Pode confirmar quais requisitos se aplicam ao produto e qual operador estabelecido na UE assumirá a responsabilidade?"
+    }
+  },
+  {
+    "id": "CERT-07",
+    "dimension": "认证要求",
+    "field": "认证要求",
+    "signalDescription": "菲律宾 DDP 或双清包税订单明确要求跳过适用的 PS、ICC 或强制产品认证",
+    "market": "PH",
+    "context": [
+      "\\bDDP\\b|双清包税|完税后交货"
+    ],
+    "pattern": "\\b(?:skip|bypass|omit|waive) (?:the )?(?:required |mandatory |applicable )?(?:PS(?: mark)?(?:\\s*[/+]\\s*ICC(?: certification| mark)?)?|ICC (?:certification|mark|clearance)|mandatory product certification)\\b|(?:跳过|绕过|免做|免办)(?:适用的|菲律宾)?\\s*(?:PS\\s*(?:[/／+、和]\\s*ICC)?(?:\\s*认证|\\s*标志)|ICC\\s*(?:认证|标志|许可)|强制(?:产品)?认证)|(?:无需|无须|不办|不用|不需要)(?:适用的|已要求的)\\s*(?:PS\\s*(?:[/／+、和]\\s*ICC)?(?:\\s*认证|\\s*标志)|ICC\\s*(?:认证|标志|许可)|强制(?:产品)?认证)",
+    "reason": "菲律宾部分目录内产品受强制认证约束，双清包税或 DDP 不能确定产品已满足当地准入要求。",
+    "reasonEn": "Products on the Philippine mandatory list are subject to certification. DDP terms alone do not establish market compliance.",
+    "action": "按型号和产品类别核对 BPS 强制目录，向进口方确认适用的 PS 或 ICC 文件及承担方。",
+    "actionEn": "Check the BPS mandatory list for the product and model, then confirm the applicable PS or ICC documentation and responsible party.",
+    "level": "yellow",
+    "weight": 1,
+    "version": "0.1.0",
+    "effectiveDate": null,
+    "businessReview": "pending",
+    "evidenceIds": [
+      "CERT-E10"
+    ],
+    "questions": {
+      "zh": "请确认产品型号是否在菲律宾强制认证目录内，以及由谁提供适用的 PS 或 ICC 文件。",
+      "en": "Could you confirm whether this model is on the Philippine mandatory list and who will provide the applicable PS or ICC documentation?",
+      "es": "¿Puede confirmar si el modelo figura en la lista obligatoria filipina y quién aportará la documentación PS o ICC aplicable?",
+      "fr": "Pouvez-vous confirmer si ce modèle figure sur la liste obligatoire des Philippines et qui fournira les documents PS ou ICC applicables ?",
+      "pt": "Pode confirmar se o modelo consta na lista obrigatória das Filipinas e quem fornecerá os documentos PS ou ICC aplicáveis?"
+    }
   }
 ]

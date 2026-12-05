@@ -8,6 +8,16 @@ import {findEvidence} from '../F4/evidence.js';
 
 const catalogue = [...paymentRules,...creditRules,...destinationRules,...fraudRules,...certificationRules,...buyerRules];
 const hasText = value=>typeof value === 'string' && value.trim().length > 0;
+const markets = {
+  US: /^(?:United States(?: of America)?|USA|US|U\.S\.(?:A\.)?|Estados Unidos|États-Unis|美国)$/iu,
+  EU: /^(?:EU|European Union|欧盟|Austria|Belgium|Bulgaria|Croatia|Cyprus|Czechia|Czech Republic|Denmark|Estonia|Finland|France|Germany|Greece|Hungary|Ireland|Italy|Latvia|Lithuania|Luxembourg|Malta|Netherlands|Poland|Portugal|Romania|Slovakia|Slovenia|Spain|Sweden)$/iu,
+  PH: /^(?:(?:the )?Philippines|菲律宾)$/iu
+};
+const marketMentions = {
+  US: /(?:\b(?:to|into|for) (?:the )?(?:United States|USA|U\.S\.)(?!\p{L})|\b(?:US|U\.S\.|USA)\s+(?:market|imports?|bound)\b|(?:出口|发往|运往|进入|销往)美国|美国市场|美国进口|\b(?:para|a|aux) (?:los )?(?:Estados Unidos|États-Unis)\b)/iu,
+  EU: /(?:\b(?:(?:into|to|for|in) |(?:destination|target market)\s*[:=]\s*)(?:the )?(?:EU|European Union)\b|\b(?:EU|European Union) (?:market|imports?)\b|(?:出口|发往|运往|进入|销往|目的国\s*[:：为]|目标市场\s*[:：为])欧盟|欧盟市场|欧盟进口)/iu,
+  PH: /(?:\b(?:into|to|for|in|DDP) (?:the )?Philippines\b|\bPhilippine(?:s)? (?:market|imports?)\b|(?:出口|发往|运往|进入|销往|双清包税到)菲律宾|菲律宾市场|菲律宾进口)/iu
+};
 
 const ids = new Set();
 for (const rule of catalogue) {
@@ -18,6 +28,7 @@ for (const rule of catalogue) {
   if (!required.every(key=>hasText(rule[key])) || !Number.isInteger(rule.weight) || rule.weight <= 0 ||
       ids.has(rule.id) || !['red','yellow'].includes(rule.level) || !validTrigger ||
       (rule.sameClause !== undefined && typeof rule.sameClause !== 'boolean') ||
+      (rule.market !== undefined && !Object.hasOwn(markets,rule.market)) ||
       (rule.requiresSignal !== undefined && rule.requiresSignal !== 'DOMAIN-01') ||
       (rule.domainComparison !== undefined && rule.domainComparison !== true) ||
       (rule.portCountries !== undefined && (!rule.portCountries ||
@@ -71,11 +82,16 @@ function originalMatch(raw, normalized, match) {
   return match[0];
 }
 
-export function evaluateRule(rule, fields, text, signals = [], domainComparison = null) {
+const retractShipmentRequest = /(?:^|[.!?;\n])\s*(?:please\s+)?(?:disregard|ignore|withdraw|cancel)\s+(?:our|the)\s+(?:earlier|previous|prior)\b[^.!?;\n]{0,60}\b(?:ship(?:ping|ment)?|release|dispatch)\b|(?:^|[。！？；\n])\s*请?(?:忽略|撤回|取消)(?:我方|我们)?(?:此前|之前|上一封)[^。！？；\n]{0,20}(?:发货|放货|放单)/i;
+const waitForClearedFunds = /\b(?:(?:do not|don't)\s+(?:ship|release|dispatch)\b[^.!?;\n]{0,48}\buntil|(?:ship|release|dispatch)\b[^.!?;\n]{0,48}\bonly after)\b[^.!?;\n]{0,64}\b(?:funds|payment|money)\s+(?:(?:has|have|is|are|been|actually|fully)\s+){0,4}(?:cleared|clears|settled|received)\b|(?:确认(?:资金|款项|货款)?实际到账后再(?:发货|放货|放单)|(?:资金|款项|货款)(?:实际)?到账前(?:不要|不得|勿)(?:发货|放货|放单))/i;
+
+export function evaluateRule(rule, fields, text, signals = [], domainComparison = null, latest = text) {
   if (rule.id==='PAY-01') {
     return fields[rule.field] ? evaluatePayment(rule, fields[rule.field], text) : null;
   }
   if (rule.domainComparison) return domainComparison;
+  if (rule.id==='PAY-02' && latest!==text && retractShipmentRequest.test(latest) && waitForClearedFunds.test(latest)) text = latest;
+  if (rule.market && (fields.目的国 ? !markets[rule.market].test(fields.目的国) : !marketMentions[rule.market].test(text))) return null;
   const requiredSignal = rule.requiresSignal && signals.find(signal=>signal.id===rule.requiresSignal);
   if (rule.requiresSignal && !requiredSignal) return null;
   if (rule.portCountries && (!fields.目的国 || !Object.hasOwn(rule.portCountries,fields.目的港) ||

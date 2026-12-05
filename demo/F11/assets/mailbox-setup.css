@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f7f8fa; color: #111827; font: 16px/1.75 "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: clamp(20px, 5vw, 48px); min-height: 100vh; background: #fff; }
+h1 { margin: 16px 0; font-size: clamp(26px, 4.5vw, 36px); line-height: 1.25; }
+h2 { margin: 32px 0 12px; padding-top: 12px; border-top: 1px solid #e5e7eb; font-size: 23px; line-height: 1.35; }
+h3 { font-size: 18px; }
+a { color: #00664e; text-underline-offset: .18em; }
+a:focus-visible { outline: 2px solid #008563; outline-offset: 3px; }
+li + li { margin-block-start: .5em; }
+table { width: 100%; border-collapse: collapse; font-size: .94rem; }
+th, td { border: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+th { background: #f7f8fa; }
+pre, code { background: #f4f5f7; border-radius: 4px; }
+code { padding: 2px 4px; overflow-wrap: anywhere; }
+pre { padding: 12px; overflow-x: auto; }
+pre code { padding: 0; }
+nav { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

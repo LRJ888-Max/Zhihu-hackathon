@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import Mailbox, {mailChannels} from '../F15/Mailbox.jsx';
+import Mailbox, {mailChannels, sameInboxMessage} from '../F15/Mailbox.jsx';
 import {prepareInquiry, restorePastedLineBreaks} from '../F1/clean.js';
 import {fieldValues} from '../F2/extract.js';
 import {extractModelDetails, modelRequest, selectModelDrafts} from '../F2/model-client.js';
@@ -11,13 +11,11 @@ import {inquiryLanguage} from '../F6/language.js';
 import {describeField, interfaceCopy, localTerm} from './locale.js';
 import {useReviewReveal} from './review-reveal.js';
 import {recommend} from '../F8/experts.js';
-import {buyerDomain, checkBusinessDomain, compareBuyerDomains, domainSignal, unreachableSignal} from '../F13/domain.js';
+import {buyerDomain, checkBusinessDomain, domainSignal, unreachableSignal} from '../F13/domain.js';
 import {feedbackReasons, readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
-import inquirySamples from '../F12/multilingual-inquiries.json';
 import KanshanAssistant from '../zhihu/KanshanAssistant.jsx';
+import ZhihuAccount from '../zhihu/ZhihuAccount.jsx';
 import zhihuLogo from '../zhihu/zhihu-logo.png';
-
-const sidebarTabs = ['mail', 'samples', 'domain'];
 
 function useAutosizeTextarea(ref, value) {
   useLayoutEffect(() => {
@@ -41,7 +39,7 @@ function useAutosizeTextarea(ref, value) {
   }, [ref, value]);
 }
 
-function TradeGlobe() {
+export function TradeGlobe() {
   const canvas = useRef(null);
   useEffect(() => {
     const ctx = canvas.current.getContext('2d');
@@ -81,34 +79,31 @@ function TradeGlobe() {
 }
 
 
-const prepaid = {
-  id:'RFQ-01', title:'标准预付询盘', type:'付款', preview:'PREPAY',
-  text:'This is our first order with you. We need 5,000 pcs, FOB Ningbo. Payment before shipment.',
-  zh:'这是我们首次合作。拟采购 5,000 件，FOB 宁波，发货前付款。'
-};
-const cases = [
-  prepaid,
-  {
-    ...prepaid, id:'RFQ-02', title:'货到后 60 天付款', type:'账期', preview:'NET 60',
-    text:prepaid.text.replace('Payment before shipment.','We request 60-day payment terms after delivery.'),
-    zh:prepaid.zh.replace('发货前付款','到货后 60 天付款')
-  },
-  {id:'RFQ-03', title:'付款条件待补充', type:'缺失信息', preview:'RFQ', text:'We need 800 pieces. Please send your FOB quotation.', zh:'我们需要采购 800 件，请提供 FOB 报价。'}
-];
-const example = {text:`Hello,
+const example = `Hello,
 We are interested in purchasing 5,000 pieces of your insulated bottles.
 Could you please provide your FOB quotation and let us know the estimated lead time?
 We would also like to discuss payment 60 days after shipment.
 Please let us know what information you need from us.
 Best regards,
-Alex`};
-const filters = ['全部', '付款', '账期', '缺失信息', '已收藏'];
-const sampleLanguages = {zh:'中文', en:'English', es:'Español', fr:'Français', pt:'Português'};
-const multilingualCases = inquirySamples.map(({id,subject,language,text,expected})=>({
-  id, title:subject, language, text, preview:sampleLanguages[language],
-  keywords:[expected.payment,expected.trade,expected.country].filter(Boolean)
-}));
-const searchKey = text=>text.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
+Alex`;
+const localeKey = 'kanshan.locale';
+const workspaceKey = 'kanshan.workspace.v1';
+
+function readLocale() {
+  try { return localStorage.getItem(localeKey)==='en' ? 'en' : 'zh'; }
+  catch { return 'zh'; }
+}
+
+function readWorkspace(key, restoreLegacy) {
+  try {
+    const previous = sessionStorage.getItem(key) ?? (restoreLegacy ? sessionStorage.getItem(workspaceKey) : null);
+    const saved = JSON.parse(previous);
+    if (!saved || typeof saved.inquiry!=='string') return {};
+    if (saved.review?.source) saved.review.source = saved.mailSource;
+    if (saved.review?.modelDrafts) saved.review.modelDraftHits = saved.review.hits;
+    return saved;
+  } catch { return {}; }
+}
 const frame = 'desk-card';
 const button = 'desk-button';
 const textButton = button+' desk-text-button';
@@ -132,6 +127,8 @@ function EvidenceCard({entry, t, localized}) {
       aria-label={(isArticle ? t.openZhihuArticle : t.openZhihuAnswer)+' · '+title}>
       {isArticle ? t.openZhihuArticle : t.openZhihuAnswer} ↗
     </a>
+    {entry.officialUrl && <a className="ml-3 mt-1 inline-flex min-h-11 items-center underline" href={entry.officialUrl}
+      target="_blank" rel="noreferrer">{t.openOfficialSource} ↗</a>}
   </div>;
 }
 
@@ -187,35 +184,38 @@ function OrderField({name, detail, locale, t, highlight, value, ready}) {
   </div>;
 }
 
-export default function App() {
-  const [locale, setLocale] = useState('zh');
+export default function App({workspace = workspaceKey, sample, archive, intakeAction, intakeChanged, prefillRequest, embedded = false, restoreLegacy = false} = {}) {
+  const [savedWorkspace] = useState(()=>readWorkspace(workspace,restoreLegacy));
+  const [locale, setLocale] = useState(readLocale);
   const t = interfaceCopy(locale);
-  const [inquiry, setInquiry] = useState('');
-  const [sidebarTab, setSidebarTab] = useState('mail');
-  const [mailSource, setMailSource] = useState(null);
-  const [activeChannel, setActiveChannel] = useState('qq');
-  const [intakeSource, setIntakeSource] = useState('manual');
+  const [inquiry, setInquiry] = useState(savedWorkspace.inquiry ?? '');
+  const [mailSource, setMailSource] = useState(savedWorkspace.mailSource ?? null);
+  const [activeChannel, setActiveChannel] = useState(()=>
+    new URLSearchParams(window.location.search).has('gmail') ? 'gmail' : savedWorkspace.activeChannel ?? 'qq');
+  const [intakeSource, setIntakeSource] = useState(savedWorkspace.intakeSource ?? 'manual');
   const [feedbackCount, setFeedbackCount] = useState(localFeedbackCount);
   const [mailDraftAction, setMailDraftAction] = useState(null);
-  const [knownBuyerDomain, setKnownBuyerDomain] = useState('');
-  const [review, setAnalysis] = useState(null);
-  const [lang, setLang] = useState('en');
-  const [version, setVersion] = useState(0);
-  const [draftEdits, setDraftEdits] = useState({});
-  const [draftBuffer, setDraftBuffer] = useState(null);
+  const [review, setAnalysis] = useState(savedWorkspace.review ?? null);
+  const [lang, setLang] = useState(savedWorkspace.lang ?? 'en');
+  const [version, setVersion] = useState(savedWorkspace.version ?? 0);
+  const [draftEdits, setDraftEdits] = useState(savedWorkspace.draftEdits ?? {});
+  const [draftBuffer, setDraftBuffer] = useState(savedWorkspace.draftBuffer ?? null);
   const [draftError, setDraftError] = useState(null);
   const [message, setMessage] = useState('');
   const [validation, setValidation] = useState('');
-  const [receipts, setReceipts] = useState({});
+  const [receipts, setReceipts] = useState(savedWorkspace.receipts ?? {});
   const [feedbackDraft, setFeedbackDraft] = useState(null);
-  const [query, setQuery] = useState('');
-  const [sampleScope, setSampleScope] = useState('quick');
-  const [filter, setFilter] = useState('全部');
-  const [saved, setSaved] = useState([]);
+  const archiveTarget = sample ?? (savedWorkspace.archiveTarget && {...savedWorkspace.archiveTarget,
+    text:savedWorkspace.inquiry,source:savedWorkspace.mailSource});
+  const archivedMessage = inquiry===archiveTarget?.text && mailSource===(archiveTarget.source ?? null) ? archiveTarget : null;
   const input = useRef(null);
+  const inbox = useRef(null);
   const draftInput = useRef(null);
+  const currentSource = useRef(mailSource);
+  useLayoutEffect(()=>{currentSource.current = mailSource;},[mailSource]);
   const clearInboxSource = useCallback((provider, source)=>{
-    if (mailSource?.provider !== provider || (source && mailSource.source !== source)) return;
+    const selected = currentSource.current;
+    if (selected?.provider !== provider || (source && selected.source !== source)) return;
     setInquiry('');
     setIntakeSource('manual');
     setMailSource(null);
@@ -223,15 +223,31 @@ export default function App() {
     setAnalysis(null);
     setDraftBuffer(null);
     setDraftEdits({});
+    setReceipts({});
     setFeedbackDraft(null);
     setValidation('');
     setMessage('');
-  },[mailSource]);
+  },[]);
 
   useEffect(() => {
+    try { localStorage.setItem(localeKey,locale); } catch { /* The current tab can still change language. */ }
     document.documentElement.lang = locale==='en' ? 'en' : 'zh-CN';
     document.title = t.brand+' · '+t.title;
   }, [locale, t.title, t.brand]);
+
+  useEffect(()=>{
+    // Keep the current work in this tab. A refresh never replays a model request or an external write.
+    const completed = review?.details ? {...review, modelInput:undefined, draftPending:false,
+      modelDraftHits:undefined, modelDrafts:review.modelDraftHits===review.hits ? review.modelDrafts : undefined,
+      zhihuSearches:Object.fromEntries(Object.entries(review.zhihuSearches ?? {}).filter(([,result])=>result.status!=='loading'))} : null;
+    try {
+      sessionStorage.setItem(workspace,JSON.stringify({inquiry,mailSource,intakeSource,activeChannel,
+        archiveTarget:archivedMessage && {caseId:archivedMessage.caseId,messageId:archivedMessage.messageId,
+          latest:archivedMessage.latest,omitted:archivedMessage.omitted},
+        review:completed,lang,version,draftEdits,draftBuffer,receipts}));
+    } catch { /* The current tab remains usable when storage is blocked or full. */ }
+  },[workspace,inquiry,mailSource,intakeSource,activeChannel,review,lang,version,draftEdits,draftBuffer,receipts,
+    archivedMessage?.caseId,archivedMessage?.messageId,archivedMessage?.latest,archivedMessage?.omitted]);
 
   useEffect(()=>{
     if (!message) return;
@@ -240,10 +256,22 @@ export default function App() {
   },[message]);
 
   const analysis = review?.details ? review : null;
+  useEffect(()=>{
+    if (!intakeChanged) return;
+    if (!inquiry.trim() || archivedMessage) {
+      intakeChanged(null);
+      return;
+    }
+    const text = prepareInquiry(restorePastedLineBreaks(inquiry),mailSource?.from,
+      mailSource?.provider==='whatsapp' ? mailSource : undefined).text.trim();
+    const status = analysis?.domainStatus==='checking' ? 'modelChecking' : review?.modelStatus;
+    intakeChanged({text, subject:mailSource?.subject, source:mailSource, key:mailSource ?? text, sample:intakeSource==='sample',
+      review:analysis, status});
+  },[intakeChanged,inquiry,mailSource,Boolean(archivedMessage),intakeSource,analysis,review?.modelStatus]);
   useAutosizeTextarea(input, inquiry);
   useAutosizeTextarea(draftInput, analysis ? draftBuffer : null);
   const reviewing = review?.modelStatus === 'modelChecking';
-  const domain = analysis?.domain;
+  const domain = review?.domainStatus==='checking' ? review.domain : null;
   const reviewId = review?.id;
   const modelInput = review?.modelInput;
   useEffect(()=>{
@@ -269,7 +297,7 @@ export default function App() {
         return;
       }
       const fields = fieldValues(extraction.details);
-      const risk = grade(fields,modelInput.signals,modelInput.text,modelInput.domainComparison);
+      const risk = grade(fields,modelInput.signals,modelInput.text,null,modelInput.latest);
       apply({details:extraction.details, fields, ...risk, modelStatus:'modelReady', draftPending:extraction.attempts===1});
       if (extraction.attempts===1) {
         const modelDrafts = await selectModelDrafts(fields,risk.hits,modelInput.language,request,extraction.details).catch(()=>({}));
@@ -293,7 +321,7 @@ export default function App() {
       if (controller.signal.aborted) return;
       setAnalysis(previous => {
         if (previous?.id !== reviewId) return previous;
-        if (status !== 'unreachable') return {...previous, domainStatus:status};
+        if (status !== 'unreachable' || !previous.details) return {...previous, domainStatus:status};
         return {...previous, domainStatus:status, level:previous.level==='red' ? 'red' : 'yellow',
           hits:[...previous.hits,unreachableSignal(domain)]};
       });
@@ -301,15 +329,6 @@ export default function App() {
     check();
     return () => controller.abort();
   }, [domain, reviewId]);
-
-  const quickScope = sampleScope === 'quick';
-  const search = searchKey(query.trim());
-  const visible = (quickScope ? cases : multilingualCases).filter(item =>
-    (quickScope || sampleScope === 'all' || sampleScope === item.language) &&
-    (filter === '全部' || (filter === '已收藏' ? saved.includes(item.id) : filter === item.type)) &&
-    [item.id, item.title, item.preview, item.type, localTerm(item.title,'en'), localTerm(item.type,'en'), ...(item.keywords ?? [])]
-      .some(value => typeof value === 'string' && searchKey(value).includes(search))
-  );
 
   const fields = analysis ? Object.entries(analysis.details).sort(([,a],[,b])=>
     Number(a.status==='missing') - Number(b.status==='missing')) : [];
@@ -334,14 +353,14 @@ export default function App() {
   const sourceChannel = mailSource && mailChannels.find(([id])=>id===mailSource.provider);
   const sourceLabel = mailSource?.provider==='custom' ? t.customSource
     : sourceChannel ? sourceChannel[locale==='en' ? 2 : 1]
-    : intakeSource==='sample' ? t.samplesTab : t.manualSource;
+    : intakeSource==='sample' ? t.sampleSource : t.manualSource;
   const modelDraft = version===0 && analysis?.modelDraftHits===analysis?.hits ? analysis?.modelDrafts?.[lang] : null;
   const editedDraft = draftEdits[lang];
   const editingDraft = draftBuffer !== null;
   const candidate = analysis ? editedDraft ?? modelDraft ?? draft(analysis.fields, analysis.hits, lang, version, analysis.details) : null;
   const draftText = !editingDraft && candidate && allowed(candidate, lang) ? candidate : null;
   const mailAction = mailDraftAction?.visible && mailDraftAction.matchesSelection &&
-    mailDraftAction.source===analysis?.source ? mailDraftAction : null;
+    sameInboxMessage(mailDraftAction.source,analysis?.source) ? mailDraftAction : null;
   const gmailDraft = mailAction?.provider === 'gmail';
   const customDraft = mailAction?.provider === 'custom';
   const buyerName = analysis?.buyerContact?.name || analysis?.buyerPhone?.name;
@@ -354,7 +373,7 @@ export default function App() {
     [...fields.map(([name,detail])=>fieldDisplayValue(name,detail,locale,t)), ...buyerFields.map(([,value])=>value)],
     readyRisk ? [t[analysis.level+'Eyebrow'], riskHeadline, riskQuote || '', nextAdvice, ...analysis.hits.map(hit=>hit.signal)] : null,
     analysis && !analysis.draftPending ? [draftText ?? t.blocked] : null,
-  ]);
+  ], Boolean(readyRisk && analysis.id===savedWorkspace.review?.id));
   const fieldsReady = step>0;
   const risksReady = step>1;
   const draftReady = step>2;
@@ -392,6 +411,25 @@ export default function App() {
     setMessage('');
   }
 
+  useEffect(()=>{
+    if (sample) {
+      edit(sample.text,sample.mode ?? 'sample');
+      if (sample.source) {
+        setMailSource(sample.source);
+        setActiveChannel(sample.source.provider);
+      }
+      analyzeText(sample.text,sample.source,sample.latest);
+    }
+  },[sample]);
+
+  useEffect(()=>{
+    if (!prefillRequest || review || archivedMessage) return;
+    const text = restorePastedLineBreaks(inquiry);
+    if (prepareInquiry(text,mailSource?.from,mailSource?.provider==='whatsapp' ? mailSource : undefined).text.trim().length>=20) {
+      analyzeText(text,mailSource);
+    }
+  },[prefillRequest]);
+
   async function searchZhihu(ruleId) {
     const update = result=>setAnalysis(previous=>previous?.id===reviewId
       ? {...previous, zhihuSearches:{...previous.zhihuSearches,[ruleId]:result}}
@@ -401,32 +439,15 @@ export default function App() {
     update(result);
   }
 
-  function loadCase(item) {
-    setKnownBuyerDomain('');
-    edit(locale==='zh' && item.zh ? item.zh : item.text,'sample');
-    input.current.focus();
-  }
-
-  function switchSidebarTab(event) {
-    const index = sidebarTabs.indexOf(sidebarTab);
-    const last = sidebarTabs.length - 1;
-    const next = {ArrowLeft: (index + last) % sidebarTabs.length,
-      ArrowRight: (index + 1) % sidebarTabs.length, Home: 0, End: last}[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    setSidebarTab(sidebarTabs[next]);
-    event.currentTarget.querySelectorAll('[role="tab"]')[next].focus();
-  }
-
   function analyze(event) {
     event.preventDefault();
     if (reviewing) return;
     const text = restorePastedLineBreaks(inquiry);
     if (text !== inquiry) setInquiry(text);
-    analyzeText(text,knownBuyerDomain,mailSource);
+    analyzeText(text,mailSource,archivedMessage?.latest);
   }
 
-  function analyzeText(text, knownDomain, source) {
+  function analyzeText(text, source, latest) {
     const {text:cleaned, domainSource, buyerContact, buyerPhone} = prepareInquiry(text,source?.from,
       source?.provider === 'whatsapp' ? source : undefined);
     if (cleaned.length < 20) {
@@ -438,10 +459,9 @@ export default function App() {
     setLang(language);
     const signals = domainSignal(domainSource);
     const businessDomain = signals.length ? undefined : buyerDomain(domainSource);
-    const domainComparison = compareBuyerDomains(buyerDomain(domainSource),knownDomain);
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte=>byte.toString(16).padStart(2,'0')).join('');
     setAnalysis({id, source, buyerContact, buyerPhone, domain:businessDomain, domainStatus:businessDomain ? 'checking' : null,
-      modelInput:{text:cleaned,signals,domainComparison,language}, modelStatus:'modelChecking'});
+      modelInput:{text:cleaned,signals,language,latest:latest ? prepareInquiry(latest,source?.from).text : undefined}, modelStatus:'modelChecking'});
     setVersion(0);
     setDraftEdits({});
     setDraftBuffer(null);
@@ -454,10 +474,9 @@ export default function App() {
   }
 
   function chooseMail(item) {
-    setKnownBuyerDomain('');
     edit(item.body);
     setMailSource(item);
-    analyzeText(item.body,'',item);
+    analyzeText(item.body,item);
   }
 
   async function copy(text) {
@@ -513,75 +532,19 @@ export default function App() {
     }
   }
 
+  const Desk = embedded ? 'div' : 'main';
+  const saveInquiry = intakeAction?.(locale,Boolean(analysis));
+  const saveReview = archive && analysis && archivedMessage;
   return (
-    <main className="desk">
+    <Desk className="desk">
       <div className="desk-shell">
         <div className="desk-workspace">
-          <aside className="desk-sidebar" aria-label={t.sources}>
-            <div className="desk-sidebar-tabs" role="tablist" aria-label={t.sources} onKeyDown={switchSidebarTab}>
-              {sidebarTabs.map(tab => <button key={tab} type="button" role="tab" id={'desk-tab-'+tab}
-                aria-controls={'desk-panel-'+tab} aria-selected={sidebarTab===tab}
-                aria-describedby={tab==='domain' && knownBuyerDomain.trim() ? 'desk-domain-set' : undefined}
-                tabIndex={sidebarTab===tab ? 0 : -1} onClick={()=>setSidebarTab(tab)}>
-                {t[tab+'Tab']}
-                {tab==='domain' && knownBuyerDomain.trim() && <span className="desk-domain-dot" aria-hidden="true" />}
-              </button>)}
-            </div>
-            <span id="desk-domain-set" hidden>{t.domainSet}</span>
-            <div id="desk-panel-mail" role="tabpanel" aria-labelledby="desk-tab-mail" hidden={sidebarTab !== 'mail'} className="desk-sidebar-panel">
-              <Mailbox onChoose={chooseMail} onSignOut={clearInboxSource} onActionStateChange={setMailDraftAction}
-                onChannelChange={setActiveChannel} draftSource={analysis?.source}
+          <aside ref={inbox} tabIndex={embedded ? -1 : undefined} className="desk-sidebar" aria-label={t.sources}>
+            <div className="desk-sidebar-panel">
+              <Mailbox onChoose={chooseMail} onSignOut={clearInboxSource} onActionStateChange={setMailDraftAction} separate={embedded}
+                channel={activeChannel} onChannelChange={setActiveChannel} draftSource={analysis?.source} selection={mailSource}
                 draft={draftReady ? draftText : null} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
             </div>
-            <section id="desk-panel-samples" role="tabpanel" aria-labelledby="desk-tab-samples"
-              hidden={sidebarTab !== 'samples'} className="desk-sidebar-panel desk-library">
-              <label className="grid gap-1 text-sm mb-3">
-                {t.sampleScope}
-                <select className="desk-input" value={sampleScope} onChange={event=>{
-                  setSampleScope(event.target.value);
-                  setFilter('全部');
-                }}>
-                  <option value="quick">{t.quickCases}</option>
-                  <optgroup label={t.multilingualSamples}>
-                    <option value="all">{t.allLanguages} · {multilingualCases.length}</option>
-                    {Object.entries(sampleLanguages).map(([code,label])=><option key={code} value={code}>{label}</option>)}
-                  </optgroup>
-                </select>
-              </label>
-              <label className="grid gap-1 text-sm">
-                {t.search}
-                <input type="search" value={query} onChange={event=>setQuery(event.target.value)}
-                  placeholder={t.searchPlaceholder} className="desk-input" />
-              </label>
-              <div className="desk-filters" role="group" aria-label={t.filters}>
-                {(quickScope ? filters : ['全部','已收藏']).map(label=><button key={label} aria-pressed={label===filter} onClick={()=>setFilter(label)}
-                  className={button}>{localTerm(label,locale)}</button>)}
-              </div>
-              {quickScope && <p className="mb-2 text-xs text-neutral-600">{t.quickPair}</p>}
-              <div className="desk-example-list desk-example-scroll desk-thin-scroll">
-                {visible.map(item=><article key={item.id} className="desk-example">
-                  <button className="desk-example-load" onClick={()=>loadCase(item)}>
-                    <span className="font-mono text-xs">{item.id} · {item.preview}</span>
-                    <strong>{localTerm(item.title,locale)}</strong>
-                  </button>
-                  <button className={button+' desk-save'} aria-label={t.save+' '+localTerm(item.title,locale)} aria-pressed={saved.includes(item.id)}
-                    onClick={()=>setSaved(previous=>previous.includes(item.id)?previous.filter(id=>id!==item.id):[...previous,item.id])}>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill={saved.includes(item.id)?'currentColor':'none'} stroke="currentColor" strokeWidth="1.5"><path d="M6 4h12v16l-6-4-6 4z" /></svg>
-                  </button>
-                </article>)}
-              </div>
-              {!visible.length && <p className="py-2 text-sm text-neutral-600">{t.noCases}</p>}
-            </section>
-            <section id="desk-panel-domain" role="tabpanel" aria-labelledby="desk-tab-domain"
-              hidden={sidebarTab !== 'domain'} className="desk-sidebar-panel desk-library desk-domain">
-              <h2 className="mb-2 text-sm font-semibold text-neutral-900">{t.buyerDomainOptions}</h2>
-              <label className="grid gap-1.5">
-                {t.knownBuyerDomain}
-                <input value={knownBuyerDomain} maxLength={253} autoCapitalize="none" spellCheck={false} placeholder="example.com"
-                  className="desk-input"
-                  onChange={event=>{setKnownBuyerDomain(event.target.value);setAnalysis(null);setValidation('');setMessage('');}} />
-              </label>
-            </section>
             <div className="desk-sidebar-footer">
               <label className="desk-interface-language">
                 <span className="sr-only">{t.language}</span>
@@ -589,7 +552,7 @@ export default function App() {
                   <option value="zh" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option>
                 </select>
               </label>
-              <a href="/assets/mailbox-setup.html" target="_blank" rel="noopener"
+              <a href={locale==='en' ? '/assets/mailbox-setup-en.html' : '/assets/mailbox-setup.html'} target="_blank" rel="noopener"
                 className="desk-text-button inline-flex min-h-11 items-center gap-1 text-xs font-medium underline underline-offset-2">
                 {t.mailSetupGuide} <span aria-hidden="true">↗</span>
               </a>
@@ -598,15 +561,22 @@ export default function App() {
           <div className="desk-main">
             <section className="desk-intro">
               <div>
-                <h1 className="desk-brand-lockup">
+                {embedded ? <h1>{locale==='en' ? 'Review inquiries' : '询盘体检'}</h1> : <h1 className="desk-brand-lockup">
                   <span>{t.brand}</span>
                   <span className="desk-brand-times" aria-hidden="true">×</span>
                   <img src={zhihuLogo} alt={t.zhihuBrand} className="desk-brand-zhihu" />
-                </h1>
+                </h1>}
                 <p>{t.description}</p>
+                <ZhihuAccount t={t} />
               </div>
+              {embedded && <button type="button" className={button+' wb-mobile-inbox'}
+                onClick={()=>inbox.current.focus()}>{locale==='en' ? 'Open inbox' : '打开收件箱'}</button>}
               <TradeGlobe />
             </section>
+            {archivedMessage && <p className="wb-review-context">{archiveTarget.omitted>0 && (locale==='en'
+              ? 'This review uses the current message and the recent context that fits. '
+              : '历史较长，本轮使用当前消息和可容纳的最近上下文。')}{locale==='en'
+              ? 'Save this review to update the selected inquiry.' : '体检完成后，可将结果保存到这条消息。'}</p>}
             <div className="desk-intake-grid">
               <form className={frame+' desk-intake'} onSubmit={analyze}>
                 <div className="desk-intake-heading">
@@ -618,8 +588,12 @@ export default function App() {
                   aria-invalid={Boolean(validation)} aria-describedby={validation ? 'inquiry-error' : undefined}
                   className="desk-input desk-inquiry desk-autosize desk-thin-scroll" />
                 <div className="desk-actions">
-                  <button className={button+' desk-primary'} type="submit" disabled={reviewing}>{reviewing ? t.reviewing : t.run}</button>
-                  <button className={textButton} type="button" onClick={()=>loadCase(example)}>{t.load}</button>
+                  <button className={button+(analysis && (saveInquiry || saveReview) ? '' : ' desk-primary')} type="submit" disabled={reviewing}>
+                    {reviewing ? t.reviewing : embedded && analysis ? (locale==='en' ? 'Review again' : '重新体检') : t.run}</button>
+                  <button className={textButton} type="button" onClick={()=>{edit(example,'sample'); input.current.focus();}}>{t.load}</button>
+                  {saveReview && <button className={button+' desk-primary'} type="button" disabled={!readyRisk}
+                    onClick={()=>archive(analysis,archivedMessage)}>{locale==='en' ? 'Save review' : '保存本轮体检'}</button>}
+                  {saveInquiry}
                   <span className="desk-counter">{inquiry.length} / 5000</span>
                 </div>
                 {validation && <p id="inquiry-error" role="alert" className="desk-intake-error">{t[validation]}</p>}
@@ -847,6 +821,6 @@ export default function App() {
           setDraftError(null);
           setMessage('');
         }} />
-    </main>
+    </Desk>
   );
 }

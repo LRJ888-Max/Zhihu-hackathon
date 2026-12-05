@@ -709,6 +709,21 @@ class WhatsAppFlow(unittest.TestCase):
             self.assertFalse(self.bridge.is_owner(first))
             self.assertTrue(self.bridge.is_owner(second))
 
+    def test_qr_reservation_can_be_recovered_without_start_response(self):
+        browser_token = 'A'*43
+        other_browser = 'B'*43
+        qr = 'data:image/png;base64,cXItZml4dHVyZQ=='
+        def command(action):
+            self.assertEqual(action,'connect')
+            self.bridge._event({'type':'status','status':'qr','qrDataUrl':qr})
+            return True
+        with patch.object(self.bridge,'_send',side_effect=command) as send:
+            self.request_whatsapp('qr/start',token=browser_token)
+            other = self.request_whatsapp('qr/start',409,token=other_browser)
+            self.assertIsNone(other['qrDataUrl'])
+            self.assertEqual(self.request_whatsapp('list',token=browser_token)['qrDataUrl'],qr)
+            send.assert_called_once_with('connect')
+
     def test_history_cap_across_chunks_keeps_the_latest_twenty_five(self):
         with patch.object(self.bridge,'_send',return_value=True):
             token = self.request_whatsapp('qr/start')['waSessionToken']
