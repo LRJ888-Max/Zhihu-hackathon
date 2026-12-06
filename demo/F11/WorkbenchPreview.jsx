@@ -19,8 +19,8 @@ const KnowledgeDrawer = lazy(()=>import('./KnowledgePage.jsx').then(module=>({de
 
 
 const pages = [
-  ['overview','业务概览','grid'], ['promotion','宣传获客','promotion'], ['inquiries','询盘体检','inbox'], ['saved','询盘跟进','list'],
-  ['quotes','报价成交','card'],
+  ['overview','业务概览','grid'], ['promotion','宣传获客','promotion'], ['inquiries','询盘体检','inbox'], ['quotes','报价成交','card'],
+  ['saved','询盘跟进','list'],
 ];
 const paths = {
   grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
