@@ -38,9 +38,12 @@ class MailSession:
     sealed_account: bytes | None = field(default=None, repr=False)
     expires_at: float = 0
     can_draft: bool = False
+    oauth_token: tuple[str, float] | None = field(default=None, repr=False)
     messages: dict = field(default_factory=dict, repr=False)
     written: set = field(default_factory=set)
     uncertain: set = field(default_factory=set)
+    sent: set = field(default_factory=set)
+    send_uncertain: set = field(default_factory=set)
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
 
@@ -80,7 +83,8 @@ class MailSessions:
             for token, record in active.items():
                 session = MailSession(token=token, sealed_account=record['sealed_account'].encode(),
                                       expires_at=record['expires_at'], can_draft=record['can_draft'],
-                                      written=set(record['written']), uncertain=set(record['uncertain']))
+                                      written=set(record['written']), uncertain=set(record['uncertain']),
+                                      sent=set(record.get('sent', ())), send_uncertain=set(record.get('send_uncertain', ())))
                 by_token[token] = session
                 by_account[self._account_id(self.credentials(session))] = session
             if active != records:
@@ -104,16 +108,17 @@ class MailSessions:
         if token is not None:
             records[token] = {'sealed_account': sealed.decode(), 'expires_at': expires_at,
                               'can_draft': can_draft, 'written': sorted(session.written),
-                              'uncertain': sorted(session.uncertain)}
+                              'uncertain': sorted(session.uncertain), 'sent': sorted(session.sent),
+                              'send_uncertain': sorted(session.send_uncertain)}
         self._write(records)
         self.records = records
 
     def persist(self, session):
-        """Save draft bookkeeping while the mailbox lock is held."""
+        """Save mail operation state while the mailbox lock is held."""
         with self.index_lock:
             self._save(session, session.token, session.sealed_account, session.expires_at, session.can_draft)
 
-    def open(self, account, can_draft=False):
+    def open(self, account, can_draft=False, *, oauth_token=None):
         token = secrets.token_urlsafe(32)
         with self.index_lock:
             self._load()
@@ -129,11 +134,12 @@ class MailSessions:
             session.expires_at = expires_at
             session.token = token
             session.can_draft = can_draft
+            session.oauth_token = oauth_token
             self.by_token[token] = session
         return token
 
     @contextmanager
-    def access(self, token):
+    def access(self, token, *, touch=True):
         with self.index_lock:
             self._load()
             session = self.by_token.get(token)
@@ -145,10 +151,11 @@ class MailSessions:
             if self.clock() >= session.expires_at:
                 self.revoke(session)
                 raise SessionExpired()
-            expires_at = self.clock() + self.ttl
-            with self.index_lock:
-                self._save(session, token, session.sealed_account, expires_at, session.can_draft)
-                session.expires_at = expires_at
+            if touch:
+                expires_at = self.clock() + self.ttl
+                with self.index_lock:
+                    self._save(session, token, session.sealed_account, expires_at, session.can_draft)
+                    session.expires_at = expires_at
             yield session
 
     def credentials(self, session):
@@ -163,6 +170,7 @@ class MailSessions:
         session.sealed_account = None
         session.expires_at = 0
         session.can_draft = False
+        session.oauth_token = None
         session.messages.clear()
 
     def expire(self):

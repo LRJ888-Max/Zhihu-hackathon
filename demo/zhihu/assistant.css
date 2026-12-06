@@ -88,6 +88,10 @@
 .kanshan-context[data-level="yellow"] span { background: #b45309; }
 .kanshan-context[data-level="red"] span { background: #b91c1c; }
 .kanshan-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px; font-size: 13px; }
+.kanshan-character-row { display: flex; align-items: center; gap: 10px; }
+.kanshan-portrait { flex: none; display: block; width: 72px; height: 72px; border-radius: 12px; background: #edf4ff; }
+.kanshan-portrait img { width: 100%; height: 100%; object-fit: contain; }
+.kanshan-wait .kanshan-portrait { width: 56px; height: 56px; }
 .kanshan-turn { display: grid; gap: 7px; margin-top: 12px; }
 .kanshan-reply, .kanshan-question { padding: 9px 12px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 .kanshan-reply { background: #f5f7fb; }
@@ -136,6 +140,7 @@
   .kanshan-launch, .kanshan-dialog { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); }
   .kanshan-dialog { left: max(12px, env(safe-area-inset-left)); width: auto; }
   .kanshan-frame { height: min(600px, calc(100dvh - 24px)); }
+  .kanshan-welcome .kanshan-portrait { width: 60px; height: 60px; }
   .kanshan-input-row textarea { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {

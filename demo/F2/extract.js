@@ -16,11 +16,11 @@ export function extract(text) {
   return fieldValues(extractRuleDetails(text));
 }
 
-function validateModelFields(input) {
+function validateModelFields(input, allowPartial) {
   const data = typeof input === 'string' ? JSON.parse(input) : input;
   if (!data || typeof data !== 'object' || Array.isArray(data) ||
-      Object.keys(data).length !== fields.length ||
-      !fields.every(field=>Object.hasOwn(data,field))) {
+      (allowPartial ? !fields.some(field=>Object.hasOwn(data,field)) :
+        Object.keys(data).length !== fields.length || !fields.every(field=>Object.hasOwn(data,field)))) {
     throw new TypeError('模型抽取必须返回且仅返回十个规定字段');
   }
   return data;
@@ -75,15 +75,19 @@ function quotedDetail(item, field, text, locale) {
   return {value, source:'model', confidence:'unverified', status, quotes, options};
 }
 
-export async function extractWithModel(text, callModel) {
+export async function extractWithModel(text, callModel, unverifiedFields) {
   const cleanedText = clean(text);
   const locale = inquiryLanguage(cleanedText);
-  const model = validateModelFields(await callModel({text:cleanedText}));
+  const model = validateModelFields(await callModel({text:cleanedText}),Boolean(unverifiedFields));
   return Object.fromEntries(fields.map(field => {
-    if (quotedFields.includes(field)) return [field, quotedDetail(model[field],field,cleanedText,locale)];
-    const value = checkedValue(model[field],field,locale);
-    return [field, value === null
-      ? {value:null, source:null, confidence:null, status:'missing'}
-      : {value, source:'model', confidence:'unverified', status:'extracted'}];
+    try {
+      if (quotedFields.includes(field)) return [field, quotedDetail(model[field],field,cleanedText,locale)];
+      const value = checkedValue(model[field],field,locale);
+      if (value!==null) return [field,{value, source:'model', confidence:'unverified', status:'extracted'}];
+    } catch (error) {
+      if (!unverifiedFields || !(error instanceof TypeError)) throw error;
+      unverifiedFields.push(field);
+    }
+    return [field,{value:null, source:null, confidence:null, status:'missing'}];
   }));
 }

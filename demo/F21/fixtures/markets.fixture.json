@@ -1,0 +1,66 @@
+{
+  "version": "2026-12-04",
+  "purpose": "F21 门禁专用测试夹具，结构同 F20/markets.json。汇率数值取自 F20 同日数据；税费条目是占位文字，不是真实税率，不得展示给用户。",
+  "topics": ["关税", "对华附加", "增值税", "小额包裹", "政策", "合规"],
+  "euVatSource": {
+    "name": "欧盟 Your Europe：增值税税率表",
+    "url": "https://europa.eu/youreurope/business/taxation/vat/vat-rules-rates/index_en.htm",
+    "date": "2026-07-13",
+    "kind": "官方"
+  },
+  "euMembers": {
+    "Germany": {"nameZh": "德国", "vatStandard": 19, "market": "EU"}
+  },
+  "markets": [
+    {
+      "id": "US",
+      "country": "United States",
+      "nameZh": "美国",
+      "asOf": "2026-12-04",
+      "fx": {
+        "pair": "USD/CNY",
+        "rate": 6.705,
+        "display": "1 美元 = 6.7050 人民币",
+        "date": "2026-12-04",
+        "source": {"name": "中国外汇交易中心人民币汇率中间价", "url": "https://www.chinamoney.com.cn/chinese/bkccpr/", "date": "2026-12-04", "kind": "官方"}
+      },
+      "facts": [
+        {"topic": "关税", "label": "夹具：关税条目", "value": "（夹具占位，非真实税率）", "note": "门禁用", "sources": [{"name": "测试夹具", "url": "https://example.invalid/fixture/us-duty", "date": "2026-12-04", "kind": "测试夹具"}]},
+        {"topic": "对华附加", "label": "夹具：对华附加条目", "value": "（夹具占位，非真实税率）", "note": "门禁用", "sources": [{"name": "测试夹具", "url": "https://example.invalid/fixture/us-extra", "date": "2026-12-04", "kind": "测试夹具"}]},
+        {"topic": "政策", "label": "夹具：政策条目（不属于税费，应被过滤）", "value": "（夹具占位）", "note": "门禁用", "sources": [{"name": "测试夹具", "url": "https://example.invalid/fixture/us-policy", "date": "2026-12-04", "kind": "测试夹具"}]}
+      ]
+    },
+    {
+      "id": "EU",
+      "country": null,
+      "nameZh": "欧盟",
+      "asOf": "2026-12-04",
+      "fx": {
+        "pair": "EUR/CNY",
+        "rate": 7.2255,
+        "display": "1 欧元 = 7.2255 人民币",
+        "date": "2026-12-04",
+        "source": {"name": "中国外汇交易中心人民币汇率中间价", "url": "https://www.chinamoney.com.cn/chinese/bkccpr/", "date": "2026-12-04", "kind": "官方"}
+      },
+      "facts": [
+        {"topic": "关税", "label": "夹具：关税条目", "value": "（夹具占位，非真实税率）", "note": "门禁用", "sources": [{"name": "测试夹具", "url": "https://example.invalid/fixture/eu-duty", "date": "2026-12-04", "kind": "测试夹具"}]},
+        {"topic": "增值税", "label": "夹具：欧盟增值税条目（成员国查询时应被替换）", "value": "（夹具占位）", "note": "门禁用", "sources": [{"name": "测试夹具", "url": "https://example.invalid/fixture/eu-vat", "date": "2026-12-04", "kind": "测试夹具"}]},
+        {"topic": "合规", "label": "夹具：合规条目（不属于税费，应被过滤）", "value": "（夹具占位）", "note": "门禁用", "sources": [{"name": "测试夹具", "url": "https://example.invalid/fixture/eu-compliance", "date": "2026-12-04", "kind": "测试夹具"}]}
+      ]
+    },
+    {
+      "id": "UK",
+      "country": "United Kingdom",
+      "nameZh": "英国",
+      "asOf": "2026-12-04",
+      "fx": {
+        "pair": "GBP/CNY",
+        "rate": 8.6661,
+        "display": "1 英镑 = 8.6661 人民币",
+        "date": "2026-12-04",
+        "source": {"name": "中国外汇交易中心人民币汇率中间价", "url": "https://www.chinamoney.com.cn/chinese/bkccpr/", "date": "2026-12-04", "kind": "官方"}
+      },
+      "facts": []
+    }
+  ]
+}

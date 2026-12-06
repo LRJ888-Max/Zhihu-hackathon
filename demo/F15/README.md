@@ -1,12 +1,12 @@
 # F15 收件与草稿箱
 
-用户可点工作台左侧栏底部的「邮箱接入教程」，查看 QQ 邮箱、Gmail 和草稿箱操作。网站教程在 F11 构建时从 [Markdown 原稿](./mailbox-setup.md)生成。
+用户可点工作台左侧栏底部的「邮箱接入教程」，查看 QQ、Gmail、网易、Yahoo、iCloud 和企业邮箱的设置，以及草稿箱操作。网站教程随界面语言打开，由 [中文版](./mailbox-setup.md)和 [英文版](./mailbox-setup.en.md)的 Markdown 构建。
 
-在[本机工作台](../F10/README.md)的「收件箱」切换 QQ 邮箱、Gmail、其他/企业和 WhatsApp。四个通道分别显示在线状态，切换时已连接的通道继续同步。三个邮箱通道使用 IMAPS 993。QQ 需启用 IMAP 并使用客户端授权码。Gmail 支持 @gmail.com 与 @googlemail.com，需开启 Google 两步验证，生成 16 位应用专用密码，并确认本机可访问 imap.gmail.com:993。
+在[本机工作台](../F10/README.md)的「收件箱」切换 QQ 邮箱、Gmail、其他/企业和 WhatsApp。四个通道分别显示在线状态，切换时已连接的通道继续同步。QQ 和其他邮箱使用 IMAPS 993。Gmail 优先使用 Google OAuth 和 Gmail API，应用专用密码仍可作 IMAP 备用入口。
 
 「其他/企业」支持自动识别 163、126、yeah.net、Foxmail、新浪、搜狐、阿里云个人邮箱、Yahoo、iCloud 和 Zoho 的常见域名。企业或自建邮箱填写提供商给出的公网 IMAP 域名，例如 `imap.exmail.qq.com` 或 `imap.qiye.aliyun.com:993`，并输入授权码或邮箱密码。微软个人 Outlook/Hotmail 需要现代认证，该入口使用 IMAP 登录凭证。
 
-每次连接均要求域名解析结果全为公网单播 IP，固定连接已校验的地址，并由 TLS 校验服务器证书和原始域名。端口固定为 993。网易邮箱登录后发送 IMAP ID，并支持识别 Modified UTF-7 的「草稿」及「草稿箱」目录。
+IMAP 连接要求域名解析结果全为公网单播 IP，固定连接已校验的地址，并由 TLS 校验服务器证书和原始域名。端口固定为 993。网易邮箱登录后发送 IMAP ID，并支持识别 Modified UTF-7 的「草稿」及「草稿箱」目录。
 
 可在页面手动连接。仅在浏览器经环回地址直连、且请求没有反代头时，服务端才使用开发机 `demo/.env` 的默认邮箱。公网访客自行登录。以下均为本机联调占位符。
 
@@ -22,19 +22,37 @@ WHATSAPP_VERIFY_TOKEN=your-webhook-verify-token
 WHATSAPP_APP_SECRET=your-meta-app-secret
 ```
 
+## Gmail OAuth
+
+1. 在 [Google Cloud Console](https://console.cloud.google.com/apis/library/gmail.googleapis.com) 选中项目并启用 Gmail API。
+2. 在 Google Auth Platform 配置应用信息和受众。用测试模式时，把做联调的 Gmail 账号加入测试用户。权限选择 `https://www.googleapis.com/auth/gmail.readonly` 和 `https://www.googleapis.com/auth/gmail.compose`。工作台使用收件读取与草稿创建接口，发送在 Gmail 中由用户完成。 [Gmail API 权限](https://developers.google.com/workspace/gmail/api/auth/scopes)
+3. 建立 **Web application** 类型的 OAuth 客户端。将下面的回调加入已授权重定向 URI，并在工作台后端配置相同的值。公网部署时，使用实际访问工作台的 HTTPS 域名。Google 允许本机环回地址用于开发。 [Google Web OAuth](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+```dotenv
+GMAIL_OAUTH_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
+GMAIL_OAUTH_CLIENT_SECRET=your-web-client-secret
+GMAIL_OAUTH_REDIRECT_URI=http://127.0.0.1:8791/mail-api/gmail/oauth/callback
+```
+
+启动一体化工作台后，使用上面登记的同一地址访问页面，进入「收件箱 → Gmail → 通过 Google 授权连接」。选择测试账号，同意两个权限并等待收件箱加载。选择测试邮件走通体检和草稿保存，再到 Gmail 核对草稿与已发送列表。刷新页面应恢复连接。退出会清除工作台的 Gmail 会话和服务端保存的刷新令牌。Google 账号侧的授权可以在 Google 账号中管理。
+
+公开部署时，OAuth 回调日志应省略查询参数。Gmail 的这两个权限属于受限权限，公开使用须按 Google 的流程完成验证。
+
 ## 邮箱收件与草稿
 
-页面每 30 秒同步各邮箱最近 20 封邮件。纯文本和可清洗的 HTML 都可使用，超过 512 KiB 的邮件跳过。相同发件人和归一化主题的 14 天内邮件以最新一封为会话入口。可按全部、待处理、已处理筛选。
+页面每 30 秒同步各邮箱最近 20 封邮件。支持纯文本和转换为纯文本的 HTML，过大的邮件跳过。Gmail OAuth 使用原邮箱会话 ID 归组。IMAP 按相同发件人和归一化主题合并 14 天内的邮件。可按全部、待处理、已处理筛选。
 
 点选来信后体检，核对回复并将其写入对应邮箱草稿箱。已知网页邮箱会显示跳转入口，自建邮箱请在客户端核对收件人、主题和正文后发送。草稿绑定所选来信，正文修改后需重新选信恢复绑定。写入待确认时先查看草稿箱，再决定是否重试。
 
-每个浏览器按 QQ、Gmail、其他/企业三个通道分别记住登录。浏览器存放随机会话令牌和显示用元数据。授权凭证由 Fernet 加密，存于 `F15/.mail-vault/`，使用会话时顺延 14 天。关闭浏览器或重启同一实例后可恢复登录，会话库保留草稿写入和待确认状态，邮件正文缓存仅留在内存。
+每个浏览器按 QQ、Gmail、其他/企业三个通道分别记住登录。Gmail OAuth 使用 HttpOnly 会话 Cookie，IMAP 会话使用浏览器存储。授权凭证由 Fernet 加密，存于 `F15/.mail-vault/`。会话可在浏览器刷新或重启同一实例后恢复。草稿写入和待确认状态由会话库保存，邮件正文缓存留在服务端内存。
 
 点「退出 / 换号」会销毁该会话并清空表单。到期或 IMAP 授权被拒也会撤销会话。同一邮箱重新授权会撤销该邮箱的旧令牌。由同一服务进程重新授权时保留该邮箱的草稿去重记录。
 
 ## WhatsApp 手机扫码与消息同步
 
 在 `demo/` 执行一次 `npm ci` 安装 Node 运行依赖。前端构建后，仍用 `python -X utf8 -m F10.serve --port 8791` 启动。进入「收件箱 → WhatsApp → 扫码关联 WhatsApp」，在手机 WhatsApp 的「设置 → 已关联的设备 → 关联设备」扫描。连接期间每 2 秒查看扫码状态，已关联后每 4 秒同步列表，切到其他收件通道也继续轮询。
+
+发起扫码的浏览器在请求前保存会话令牌，刷新后可以继续读取自己的二维码。每个部署仍限一个扫码设备。另一个浏览器会收到占用提示。发起者可取消尚未完成的扫码，或断开已关联设备后交给下一位使用。
 
 扫码桥接使用 Baileys 的多设备协议。Python 按需启动 Node，并经 stdin/stdout JSONL 交换状态与消息。桥接没有监听端口，Python 退出后桥接进程随之退出。代理按 `WHATSAPP_PROXY`、`HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY`、Windows 系统手动代理的顺序选取有效 HTTP(S) 地址。均未配置时直连。
 

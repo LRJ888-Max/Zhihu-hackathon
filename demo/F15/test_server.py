@@ -582,7 +582,8 @@ class WhatsAppFlow(unittest.TestCase):
         self.assertEqual(result['bridgeStatus'],'disconnected')
         self.assertEqual(result['webhookPath'],'/mail-api/whatsapp/webhook')
         self.assertTrue(result['verifyConfigured'] and result['secretConfigured'])
-        item, = result['items']
+        self.assertEqual(result['items'], [])
+        item, = server.whatsapp_messages
         self.assertEqual((item['name'],item['phone'],item['whatsapp']),('Demo Buyer','+27825550198','27825550198'))
         self.assertEqual(len(item['body']),5000)
         self.assertNotIn('\x00',item['body'])
@@ -604,12 +605,13 @@ class WhatsAppFlow(unittest.TestCase):
         self.assertEqual(result['items'][0]['uid'],result['simulatedUid'])
         self.assertEqual(result['items'][0]['source'],'demo')
         self.assertIn('CIF Durban',result['items'][0]['body'])
+        self.assertEqual(self.request_whatsapp('list')['items'], [])
 
     def test_queue_retains_latest_fifty_in_timestamp_order(self):
         messages = [whatsapp_message(f'wamid.{i}',str(i)) for i in reversed(range(55))]
         payload = webhook_payload(*messages, messages[0])
         self.assertEqual(server.receive_whatsapp(payload),55)
-        self.assertEqual([item['uid'] for item in server.whatsapp_inbox()['items']],
+        self.assertEqual([item['uid'] for item in server.whatsapp_messages],
                          [f'wamid.{i}' for i in reversed(range(5,55))])
 
     def request_whatsapp(self, path, expected=200, token=None):
@@ -657,19 +659,20 @@ class WhatsAppFlow(unittest.TestCase):
             self.assertEqual((listing['bridgeStatus'], listing['qrDataUrl'], listing['account']),
                              ('connected', None, emitted_account))
             items = listing['items']
-            self.assertEqual([item['id'] for item in items], ['qr.live','qr.history','wamid.fixture'])
-            self.assertEqual([item['source'] for item in items], ['qr','qr','webhook'])
+            self.assertEqual([item['id'] for item in items], ['qr.live','qr.history'])
+            self.assertEqual([item['source'] for item in items], ['qr','qr'])
             self.assertEqual((items[0]['phone'],items[0]['whatsapp']), ('',''))
             self.assertEqual((items[1]['fromName'],items[1]['whatsapp']), ('Buyer A','27825550198'))
             for other in (None,'wrong-token'):
                 self.request_whatsapp('qr/start',409,token=other)
                 self.request_whatsapp('qr/disconnect',403,token=other)
                 public = self.request_whatsapp('list',token=other)
-                self.assertEqual([item['source'] for item in public['items']], ['webhook'])
+                self.assertEqual(public['items'], [])
                 self.assertEqual((public['bridgeStatus'], public['qrDataUrl'], public['account']),
                                  ('occupied',None,None))
             simulated = self.request_whatsapp('simulate',token='wrong-token')
-            self.assertEqual({item['source'] for item in simulated['items']},{'demo','webhook'})
+            self.assertEqual({item['source'] for item in simulated['items']},{'demo'})
+            self.assertEqual([item['source'] for item in self.request_whatsapp('list',token=token)['items']], ['qr','qr'])
             stopped = self.request_whatsapp('qr/disconnect',token=token)
             self.assertEqual((stopped['bridgeStatus'], stopped['qrDataUrl'], stopped['account']),
                              ('disconnected', None, None))
@@ -708,6 +711,21 @@ class WhatsAppFlow(unittest.TestCase):
             second = self.request_whatsapp('qr/start')['waSessionToken']
             self.assertFalse(self.bridge.is_owner(first))
             self.assertTrue(self.bridge.is_owner(second))
+
+    def test_qr_reservation_can_be_recovered_without_start_response(self):
+        browser_token = 'A'*43
+        other_browser = 'B'*43
+        qr = 'data:image/png;base64,cXItZml4dHVyZQ=='
+        def command(action):
+            self.assertEqual(action,'connect')
+            self.bridge._event({'type':'status','status':'qr','qrDataUrl':qr})
+            return True
+        with patch.object(self.bridge,'_send',side_effect=command) as send:
+            self.request_whatsapp('qr/start',token=browser_token)
+            other = self.request_whatsapp('qr/start',409,token=other_browser)
+            self.assertIsNone(other['qrDataUrl'])
+            self.assertEqual(self.request_whatsapp('list',token=browser_token)['qrDataUrl'],qr)
+            send.assert_called_once_with('connect')
 
     def test_history_cap_across_chunks_keeps_the_latest_twenty_five(self):
         with patch.object(self.bridge,'_send',return_value=True):

@@ -1,6 +1,9 @@
 """HTTP checks for the one-process local workbench entry point."""
 
 import hmac
+import hashlib
+import base64
+import email
 import http.client
 import json
 import os
@@ -10,15 +13,19 @@ from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
+from email import policy
+from email.message import EmailMessage
 
 from F15 import server as mail
+from F15 import gmail_oauth
 from F15.test_server import webhook_payload, whatsapp_message
 
 from F10 import serve
 from F10.serve import APP_NAME, DIST, WorkbenchHandler, LocalServer, manifest_for, running_workbench
 from F2 import model
 from F2.model import FIELDS, request_payload
+from zhihu import oauth
 
 
 class DotenvConfiguration(unittest.TestCase):
@@ -31,10 +38,23 @@ class DotenvConfiguration(unittest.TestCase):
               patch.object(serve, 'manifest_for'),
               patch.object(serve, 'LocalServer') as bind,
               patch.object(serve, 'threading'),
-              patch('builtins.print')):
+              patch('builtins.print') as output):
             serve.main()
             self.assertEqual(bind.call_args.args[0], ('0.0.0.0',8791))
             self.assertEqual(model.model_provider(), 'deepseek')
+            output.assert_called_once_with('新版工作台 http://127.0.0.1:8791/', flush=True)
+
+    def test_existing_workbench_displays_new_entry_without_binding(self):
+        with (patch.dict(os.environ, {}, clear=True),
+              patch('sys.argv', ['serve','--port','8796','--build']),
+              patch.object(serve, 'load_dotenv'),
+              patch.object(serve, 'running_workbench', return_value=True) as running,
+              patch.object(serve, 'LocalServer') as bind,
+              patch('builtins.print') as output):
+            serve.main()
+            running.assert_called_once_with('http://127.0.0.1:8796')
+            bind.assert_not_called()
+            output.assert_called_once_with('新版工作台已运行 http://127.0.0.1:8796/', flush=True)
 
     def test_parses_dotenv_and_preserves_nonempty_environment(self):
         with TemporaryDirectory() as directory, patch.dict(os.environ, {
@@ -114,7 +134,7 @@ class LocalWorkbench(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.origin = f'http://127.0.0.1:{self.server.server_port}'
 
-    def http(self, path, method='GET', body=None, origin=None, headers=None):
+    def http(self, path, method='GET', body=None, origin=None, headers=None, capture_headers=False):
         client = http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=2)
         try:
             request_headers = dict(headers or {})
@@ -122,6 +142,8 @@ class LocalWorkbench(unittest.TestCase):
                 request_headers['Origin'] = origin
             client.request(method,path,body,request_headers)
             response = client.getresponse()
+            if capture_headers:
+                return response.status, response.read(), response.headers
             return response.status,response.read()
         finally:
             client.close()
@@ -140,6 +162,191 @@ class LocalWorkbench(unittest.TestCase):
         self.assertEqual(self.http('/assets/')[0],404)
         self.assertEqual(self.http('/rule-manifest.json')[0],404)
         self.assertEqual(self.http('/F3/payment.json')[0],404)
+
+    def test_zhihu_oauth_hides_unconfigured_login_and_checks_origin(self):
+        with patch.dict(os.environ, {'ZHIHU_OAUTH_APP_ID':'','ZHIHU_OAUTH_APP_KEY':''}):
+            status, body = self.http(oauth.STATUS)
+            self.assertEqual((status,json.loads(body)),(200,{'configured':False,'user':None}))
+            self.assertEqual(self.http(oauth.LOGIN,'POST',origin=self.origin)[0],403)
+        config={'ZHIHU_OAUTH_APP_ID':'188','ZHIHU_OAUTH_APP_KEY':'fixture-app-key',
+                'ZHIHU_OAUTH_REDIRECT_URI':'https://app.example.test'+oauth.CALLBACK}
+        with patch.dict(os.environ,config):
+            origin='https://app.example.test'
+            self.assertEqual(self.http(oauth.LOGIN,'POST',origin='https://other.example.test')[0],403)
+            status, _, headers=self.http(oauth.LOGIN,'POST',origin=origin,
+                                         headers={'Host':'app.example.test'},capture_headers=True)
+            self.assertEqual(status,303)
+            self.assertIn('__Host-kanshan_zhihu_flow=',headers['Set-Cookie'])
+            self.assertIn('Secure',headers['Set-Cookie'])
+            self.assertIn('HttpOnly',headers['Set-Cookie'])
+
+    def test_zhihu_oauth_requires_browser_state_and_keeps_provider_token_off_the_browser(self):
+        config={'ZHIHU_OAUTH_APP_ID':'188','ZHIHU_OAUTH_APP_KEY':'fixture-app-key',
+                'ZHIHU_OAUTH_REDIRECT_URI':self.origin+oauth.CALLBACK}
+        with (patch.dict(os.environ,config),
+              patch('zhihu.oauth.provider_json', side_effect=[
+                  {'access_token':'provider-token','expires_in':3600},
+                  {'uid':969570047710216200,'fullname':'知乎测试','email':'private@example.test'}]) as provider):
+            status, _, start = self.http(oauth.LOGIN,'POST',origin=self.origin,capture_headers=True)
+            self.assertEqual(status,303)
+            query=parse_qs(urlsplit(start['Location']).query)
+            self.assertEqual(query['redirect_uri'],[config['ZHIHU_OAUTH_REDIRECT_URI']])
+            self.assertNotIn('fixture-app-key',start['Location'])
+            flow=start['Set-Cookie'].split(';',1)[0]
+            path=oauth.CALLBACK+'?'+urlencode({'authorization_code':'fixture-code','state':query['state'][0]})
+            status, _, invalid=self.http(path,capture_headers=True)
+            self.assertEqual((status,invalid['Location']),(303,'/?zhihu=state#inquiries'))
+            provider.assert_not_called()
+            status, _, callback = self.http(path,headers={'Cookie':flow},capture_headers=True)
+            self.assertEqual((status,callback['Location']),(303,'/#inquiries'))
+            session=next(line.split(';',1)[0] for line in callback.get_all('Set-Cookie') if 'kanshan_zhihu_session=' in line)
+            self.assertNotIn('provider-token',session)
+            sent=provider.call_args_list
+            self.assertEqual(sent[0].args,('/access_token',))
+            self.assertEqual(sent[0].kwargs['form']['code'],'fixture-code')
+            self.assertEqual(sent[1].args,('/user',))
+            self.assertEqual(sent[1].kwargs['token'],'provider-token')
+            status, body=self.http(oauth.STATUS,headers={'Cookie':session})
+            self.assertEqual((status,json.loads(body)),(200,{'configured':True,
+                'user':{'id':'969570047710216200','name':'知乎测试'},'origin':self.origin}))
+            _, _, duplicate=self.http(path,headers={'Cookie':flow},capture_headers=True)
+            self.assertEqual(duplicate['Location'],'/?zhihu=state#inquiries')
+            self.assertEqual(provider.call_count,2)
+            self.assertEqual(self.http(oauth.LOGOUT,'POST',origin=self.origin,headers={'Cookie':session})[0],303)
+            _, body=self.http(oauth.STATUS,headers={'Cookie':session})
+            self.assertIsNone(json.loads(body)['user'])
+
+    def test_gmail_oauth_connects_reads_and_creates_one_draft(self):
+        prefix = '/mail-api' + gmail_oauth.PREFIX
+        callback = self.origin + prefix + '/callback'
+        config = {'GMAIL_OAUTH_CLIENT_ID':'google-fixture.apps.googleusercontent.com',
+                  'GMAIL_OAUTH_CLIENT_SECRET':'google-fixture-secret','GMAIL_OAUTH_REDIRECT_URI':callback}
+        message = EmailMessage()
+        message['From'] = 'buyer@example.test'
+        message['Subject'] = 'Request for quotation'
+        message['Date'] = 'Fri, 04 Dec 2026 10:00:00 +0800'
+        message['Message-ID'] = '<rfq@example.test>'
+        message.set_content('Please quote 500 solar work lights.')
+        scope = ' '.join(sorted(gmail_oauth.SCOPES))
+        grants = []
+        drafts = []
+        sends = []
+        def google(host,path,**params):
+            if host == 'oauth2.googleapis.com':
+                self.assertEqual(path,'/token')
+                grants.append(params['form'])
+                if len(grants)==1:
+                    return {'access_token':'google-first-access','refresh_token':'google-refresh','expires_in':1,'scope':scope}
+                return {'access_token':'google-renewed-access','expires_in':3600,'scope':scope}
+            if path.endswith('/profile'):
+                return {'emailAddress':'tester@gmail.com'}
+            self.assertEqual(params['token'],'google-renewed-access')
+            if '/messages?' in path:
+                return {'messages':[{'id':uid} for uid in ('a123','c234','d345')]}
+            for uid,thread in (('a123','b456'),('c234','b567'),('d345','b678')):
+                if f'/messages/{uid}?' in path:
+                    return {'raw':gmail_oauth.base64url(message.as_bytes()),'internalDate':'1780000000000','threadId':thread}
+            if path.endswith('/drafts'):
+                drafts.append(params['payload'])
+                return {'id':'draft789'}
+            if path.endswith('/messages/send'):
+                sent = params['payload']
+                sends.append(sent)
+                if sent['threadId']=='b678':
+                    raise OSError('fixture Gmail timeout')
+                return {'id':'sent789'}
+            self.fail(f'Unexpected Google path: {path}')
+        with (patch.dict(os.environ,config),patch('F15.gmail_oauth.request_json', side_effect=google)):
+            _, body = self.http(prefix+'/status')
+            self.assertEqual(json.loads(body),{'configured':True,'account':None})
+            self.assertEqual(self.http(prefix+'/login','POST',origin='https://other.example.test')[0],403)
+            status, _, response = self.http(prefix+'/login','POST',origin=self.origin,capture_headers=True)
+            self.assertEqual(status,303)
+            auth = urlsplit(response['Location'])
+            self.assertEqual(auth.netloc,'accounts.google.com')
+            query = parse_qs(auth.query)
+            self.assertNotIn('client_secret',query)
+            self.assertEqual(query['redirect_uri'],[callback])
+            self.assertEqual(set(query['scope'][0].split()),gmail_oauth.SCOPES)
+            flow = response['Set-Cookie'].split(';',1)[0]
+            path = prefix+'/callback?'+urlencode({'state':query['state'][0],'code':'google-fixture-code'})
+            _, _, callback_response = self.http(path,headers={'Cookie':flow},capture_headers=True)
+            self.assertEqual(callback_response['Location'],'/?gmail=connected#inquiries')
+            challenge = gmail_oauth.base64url(hashlib.sha256(grants[0]['code_verifier'].encode()).digest())
+            self.assertEqual(query['code_challenge'],[challenge])
+            session = next(value for value in callback_response.get_all('Set-Cookie') if 'kanshan_gmail_session=' in value)
+            self.assertIn('HttpOnly',session)
+            self.assertNotIn('google-first-access',session)
+            self.assertNotIn('google-refresh',session)
+            cookie = session.split(';',1)[0]
+            headers = {'Cookie':cookie,'X-Gmail-OAuth':'1'}
+            _, body = self.http(prefix+'/status',headers=headers)
+            self.assertEqual(json.loads(body)['account']['address'],'tester@gmail.com')
+            self.assertEqual(self.http('/mail-api/list','POST','{}',self.origin,{'Cookie':cookie})[0],401)
+            status, body = self.http('/mail-api/list','POST','{}',self.origin,headers)
+            self.assertEqual(status,200)
+            self.assertEqual(json.loads(body)['items'][0]['body'],'Please quote 500 solar work lights.')
+            self.assertEqual([grant['grant_type'] for grant in grants],['authorization_code','refresh_token'])
+            draft = json.dumps({'uid':'a123','body':'Please confirm the delivery date.'})
+            self.assertEqual(self.http('/mail-api/draft','POST',draft,self.origin,headers)[0],200)
+            self.assertEqual(self.http('/mail-api/draft','POST',draft,self.origin,headers)[0],400)
+            self.assertEqual(len(drafts),1)
+            self.assertEqual(drafts[0]['message']['threadId'],'b456')
+            reply = {'uid':'c234','body':'Please confirm the delivery date.','address':'tester@gmail.com',
+                     'recipient':'buyer@example.test','confirmed':True}
+            def send(**changes):
+                return self.http('/mail-api/send','POST',json.dumps({**reply,**changes}),self.origin,headers)
+            for changes in ({'confirmed':False}, {'recipient':'other@example.test'}, {'address':'other@gmail.com'}, {'uid':'a123'}):
+                self.assertEqual(send(**changes)[0],400)
+            self.assertEqual(sends,[])
+            self.assertEqual(self.http('/mail-api/send','POST',json.dumps(reply),'https://other.example.test',headers)[0],403)
+            self.assertEqual(send()[0],200)
+            self.assertEqual(send()[0],400)
+            self.assertEqual(len(sends),1)
+            self.assertEqual(sends[0]['threadId'],'b567')
+            raw = sends[0]['raw']
+            delivered = email.message_from_bytes(base64.urlsafe_b64decode(raw+'='*(-len(raw)%4)),policy=policy.default)
+            self.assertEqual(delivered['From'],'tester@gmail.com')
+            self.assertEqual(delivered['To'],'buyer@example.test')
+            self.assertEqual(delivered['In-Reply-To'],'<rfq@example.test>')
+            self.assertEqual(delivered['Subject'],'Re: Request for quotation')
+            self.assertEqual(delivered.get_content().strip(),reply['body'])
+            for _ in range(2):
+                status,body = send(uid='d345')
+                self.assertGreaterEqual(status,400)
+                self.assertEqual(json.loads(body)['error'],'MAIL_SEND_UNCONFIRMED')
+            self.assertEqual(len(sends),2)
+            _, body = self.http('/mail-api/list','POST','{}',self.origin,headers)
+            items = {item['uid']:item for item in json.loads(body)['items']}
+            self.assertTrue(items['c234']['sent'])
+            self.assertTrue(items['d345']['sendUnconfirmed'])
+            self.assertEqual(items['c234']['replyAddress'],'buyer@example.test')
+            status, _, disconnected = self.http('/mail-api/disconnect','POST','{}',self.origin,headers,capture_headers=True)
+            self.assertEqual(status,200)
+            self.assertIn('Max-Age=0',disconnected['Set-Cookie'])
+            _, body = self.http(prefix+'/status',headers=headers)
+            self.assertIsNone(json.loads(body)['account'])
+
+    def test_gmail_oauth_rejects_mismatched_state_and_incomplete_scope(self):
+        prefix = '/mail-api' + gmail_oauth.PREFIX
+        config = {'GMAIL_OAUTH_CLIENT_ID':'fixture','GMAIL_OAUTH_CLIENT_SECRET':'fixture-secret',
+                  'GMAIL_OAUTH_REDIRECT_URI':self.origin+prefix+'/callback'}
+        with (patch.dict(os.environ,config),patch('F15.gmail_oauth.request_json',return_value={
+                'access_token':'test-token', 'expires_in':3600, 'scope':'https://www.googleapis.com/auth/gmail.readonly'}) as google):
+            _, _, start = self.http(prefix+'/login','POST',origin=self.origin,capture_headers=True)
+            state = parse_qs(urlsplit(start['Location']).query)['state'][0]
+            flow = start['Set-Cookie'].split(';',1)[0]
+            _, _, invalid = self.http(prefix+'/callback?code=sample&state=other',headers={'Cookie':flow},capture_headers=True)
+            self.assertEqual(invalid['Location'],'/?gmail=state#inquiries')
+            _, _, repeated = self.http(prefix+'/callback?code=sample&state='+state,headers={'Cookie':flow},capture_headers=True)
+            self.assertEqual(repeated['Location'],'/?gmail=state#inquiries')
+            google.assert_not_called()
+            _, _, start = self.http(prefix+'/login','POST',origin=self.origin,capture_headers=True)
+            state = parse_qs(urlsplit(start['Location']).query)['state'][0]
+            flow = start['Set-Cookie'].split(';',1)[0]
+            _, _, denied = self.http(prefix+'/callback?code=sample&state='+state,headers={'Cookie':flow},capture_headers=True)
+            self.assertEqual(denied['Location'],'/?gmail=scope#inquiries')
+            google.assert_called_once()
 
     def test_zhihu_search_only_sends_rule_keywords_and_returns_official_sources(self):
         from urllib.parse import parse_qs, urlsplit
@@ -219,13 +426,32 @@ class LocalWorkbench(unittest.TestCase):
             self.assertTrue(headers['X-Request-Timestamp'].isdigit())
             sent = json.loads(raw)
             self.assertEqual((sent['model'],sent['stream']),('zhida-fast-1p5',False))
-            self.assertEqual(json.loads(sent['messages'][1]['content']),
-                             {'询盘体检':payload['review'], '问题':payload['question']})
+            self.assertIn('Answer in English only', sent['messages'][0]['content'])
+            guidance, data = sent['messages'][1]['content'].split('\n',1)
+            self.assertIn('Please answer in English only',guidance)
+            self.assertEqual(json.loads(data),
+                             {'review':{'paymentTerms':'Net 60','riskLevel':'yellow'}, 'question':payload['question']})
             for code, returned, reason in ((403,502,'unauthorized'),(429,429,'rateLimited')):
                 with self.subTest(code=code):
                     upstream.status = code
                     status, body = self.http(path,'POST',json.dumps(payload),self.origin)
                     self.assertEqual((status,json.loads(body)),(returned,{'status':reason}))
+
+    def test_zhihu_answer_retries_a_chinese_response_in_english(self):
+        path = '/mail-api/zhihu/answer'
+        payload = {'question':'What should I verify?', 'mode':'ask', 'language':'en',
+                   'review':{'风险等级':'yellow'}}
+        in_chinese = '请先核对银行是否确认到账，以及这是否是第一次合作。'
+        with (patch.dict(os.environ, {'ZHIHU_ACCESS_SECRET':'fixture-only-key'}),
+              patch('zhihu.answer.request_answer', side_effect=[in_chinese, 'Check the payment terms.']) as answer):
+            status, body = self.http(path,'POST',json.dumps(payload),self.origin)
+            self.assertEqual((status,json.loads(body)),(200,{'status':'ok','answer':'Check the payment terms.'}))
+            self.assertEqual(answer.call_count,2)
+            self.assertIn('complete English sentences',answer.call_args.args[0][0]['content'])
+        with (patch.dict(os.environ, {'ZHIHU_ACCESS_SECRET':'fixture-only-key'}),
+              patch('zhihu.answer.request_answer', return_value=in_chinese)):
+            status, body = self.http(path,'POST',json.dumps(payload),self.origin)
+            self.assertEqual((status,json.loads(body)),(502,{'status':'languageMismatch'}))
 
     def test_zhihu_answer_searches_posts_and_returns_clickable_sources(self):
         path = '/mail-api/zhihu/answer'
@@ -237,8 +463,11 @@ class LocalWorkbench(unittest.TestCase):
              'AuthorName':'外贸老兵', 'ContentText':'先查 CIPC 注册信息再谈账期。', 'EditTime':1760000000},
             {'Url':'https://example.test/answer/200', 'Title':'非知乎链接'},
         ]}}
+        translation = {'0': {'title':'Credit terms for South African buyers',
+                             'author':'Waimao Laobing','summary':'Check CIPC registration first.'}}
         with (patch.dict(os.environ, {'ZHIHU_ACCESS_SECRET':'fixture-only-key'}),
               patch('F4.zhihu_search.request_search', return_value=search_result) as search_mock,
+              patch('zhihu.answer.complete_json', return_value={'status':'ok','output':json.dumps(translation)}) as translate,
               patch('zhihu.answer.request_answer') as zhida):
             status, body = self.http(path, 'POST', json.dumps(payload), self.origin)
             self.assertEqual(status, 200)
@@ -246,7 +475,23 @@ class LocalWorkbench(unittest.TestCase):
             self.assertEqual(result['kind'], 'search')
             self.assertEqual(len(result['sources']), 1)
             self.assertEqual(result['sources'][0]['url'], 'https://www.zhihu.com/question/100/answer/200')
+            self.assertEqual(result['sources'][0]['title'], '南非外贸客户账期怎么控')
+            self.assertEqual(result['sources'][0]['titleEn'], translation['0']['title'])
+            self.assertEqual(result['sources'][0]['authorEn'], translation['0']['author'])
+            self.assertEqual(result['sources'][0]['summaryEn'], translation['0']['summary'])
+            submitted = translate.call_args.args[1]
+            self.assertNotIn('South Africa', submitted)
+            self.assertNotIn(result['sources'][0]['url'], submitted)
             search_mock.assert_called_once_with('外贸 首单 60天账期 风险', 'fixture-only-key')
+
+            english = {**payload, 'mode':'search', 'language':'en',
+                       'question':'Find relevant Zhihu posts or practical guides for this inquiry.'}
+            translate.return_value = {'status':'ok','output':'{"0":{"title":"仍是中文"}}'}
+            status, body = self.http(path, 'POST', json.dumps(english), self.origin)
+            self.assertEqual(status,200)
+            self.assertNotIn('titleEn', json.loads(body)['sources'][0])
+            self.assertEqual(search_mock.call_args.args[0], '外贸 首单 60天账期 风险')
+            self.assertEqual(json.loads(body)['sources'][0]['url'], result['sources'][0]['url'])
 
             targeted = {**payload, 'mode':'search', 'question':'帮我找关于 CIPC 的知乎帖子'}
             self.assertEqual(self.http(path, 'POST', json.dumps(targeted), self.origin)[0], 200)
@@ -313,4 +558,4 @@ class LocalWorkbench(unittest.TestCase):
             self.assertEqual((status,json.loads(raw)),(200,{'ok':True,'received':1}))
             status, raw = self.http('/mail-api/whatsapp/list','POST','{}',self.origin)
             self.assertEqual(status,200)
-            self.assertEqual(json.loads(raw)['items'][0]['uid'],'wamid.single-port')
+            self.assertEqual(json.loads(raw)['items'], [])

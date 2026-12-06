@@ -73,14 +73,16 @@ export function extractRuleDetails(input) {
     .map(match=>match[0].toUpperCase()));
   const paymentTerms = payment(text);
   const buyer = text.match(/\b(?:we are|we are an?|we're an?)\s+(?:(?:a|an)\s+)?(?:importer|distributor|wholesaler|retailer|manufacturer)\b|(?:我们是|我司是|本公司是)\s*(?:一家)?(?:进口商|经销商|分销商|批发商|零售商|制造商)/i)?.[0];
-  const category = text.match(/\b(?:product(?: category)?|item)\s*[:=]\s*([^.;,\n]{2,45})|(?:产品|品类|采购品类)\s*[:=]\s*([^，。；\n]{2,30})/i);
+  const label = text.match(/\b(?:product(?: category)?|item)\s*[:=]\s*([^.;,\n]{2,45})|(?:产品|品类|采购品类)\s*[:=]\s*([^，。；\n]{2,30})/i);
+  const namedItem = new RegExp(number+'\\s*'+units+'\\s+of\\s+([^,.;\\n]{2,60})','i');
+  const category = label?.[1] ?? label?.[2] ?? text.match(namedItem)?.[1].split(/\s+(?:for shipping|to be shipped|shipped to|(?:CIF|DDP|FOB|DAP)\b)/i)[0];
   const certificates = unique([...text.matchAll(/\b(?:CE|UKCA|FCC|RoHS|REACH|CB|UL|FDA|ISO\s*9001)\b|CCC\s*认证|3C\s*认证/gi)].filter(match=>!/^\s*(?:certification\s*)?(?:is\s+)?not required\b/i.test(text.slice(match.index+match[0].length))).map(match=>match[0].toUpperCase()));
   const signals = text.match(/\b(?:pay|payment|transfer)\b[^.;\n]{0,36}\b(?:personal|third-party|third party)\s+(?:bank\s+)?account\b|(?:打款|付款|转账)[^。；\n]{0,14}(?:个人账户|第三方账户)/i)?.[0];
   const intents = intentPatterns.filter(([,pattern])=>pattern.test(text)).map(([name])=>name);
   return {
     目的国:singleField(country),
     买家身份:descriptiveField(buyer),
-    品类:descriptiveField((category?.[1] ?? category?.[2])?.trim()),
+    品类:descriptiveField(category?.trim()),
     数量:singleField(quantity(text)),
     贸易术语:singleField(tradeTerms),
     付款方式:descriptiveField(paymentTerms.length ? paymentTerms.join('；') : undefined),

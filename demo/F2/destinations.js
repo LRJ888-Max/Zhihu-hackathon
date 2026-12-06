@@ -49,6 +49,13 @@ export function canonicalDestination(field, value) {
   return aliases.get(value.normalize('NFKC').toLowerCase()) ?? value;
 }
 
+export function marketName(value) {
+  const canonical = canonicalDestination('目的国',value);
+  return Object.hasOwn(countryAliases,canonical)
+    ? countryAliases[canonical].find(name=>/\p{Script=Han}/u.test(name)) ?? canonical
+    : canonical;
+}
+
 function matches(text, context, {aliases, pattern}, after='') {
   return [...text.matchAll(new RegExp(context+'\\s*('+pattern+')'+after, 'giu'))]
     .filter(match => match[1] !== 'us')
@@ -74,3 +81,15 @@ export function destinations(text) {
   port.push(...matches(text, '(?:'+portTo+'|'+seaDestination+'|'+shipTo+'\\s+port of)\\s*(?:port of\\s+)?', ports));
   return {country, port};
 }
+
+
+
+
+
+
+
+
+
+
+
+

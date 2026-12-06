@@ -1,0 +1,32 @@
+{
+  "demo": true,
+  "_note": "演示参数：数字均为虚构，未经任何业务审批，不能用于真实报价。真实使用时复制一份、换新版本号，由有权限的人审批后再填 approver。",
+  "version": "demo-2026-12",
+  "approver": "演示参数（未经业务审批）",
+  "valid_from": "2026-12-04",
+  "valid_to": "2026-12-31",
+  "currency": "USD",
+  "currencies": ["USD", "EUR", "GBP", "CAD", "SGD"],
+  "fx_pair": "USD/CNY",
+  "fx_max_age_days": 3,
+  "incoterms": ["FOB"],
+  "default_port": "Ningbo",
+  "ports": ["Ningbo", "Shanghai", "Shenzhen", "Guangzhou"],
+  "fob_uplift": 1.22,
+  "fob_uplift_note": "拿货价 → FOB 价的系数：出口包装 + 港杂 + 利润",
+  "moq_fob": 500,
+  "tier_discounts": [[2000, 0.98], [5000, 0.95], [10000, 0.92]],
+  "tier_discounts_note": "数量 ≥ N 件 → 单价 × 系数；低于第一档按起订量档（系数 1）",
+  "sample_fee": 30,
+  "sample_fee_currency": "USD",
+  "sample_lead_days": 7,
+  "sample_terms": {"credited_on_order": true, "courier_paid_by": "buyer"},
+  "sample_terms_note": "样品费是否在大货里抵扣、快递费谁出，属于商务条款，按各家实际政策填",
+  "lead_time": [[1000, 15], [5000, 25], [null, 40]],
+  "lead_time_note": "数量 ≤ N 件 → 天数；null 表示以上全部；低于起订量按起订量估",
+  "quote_valid_days": 15,
+  "rounding": {
+    "unit_price": {"mode": "ROUND_HALF_UP", "places": 2},
+    "total": "unit_price_x_quantity"
+  }
+}

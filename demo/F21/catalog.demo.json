@@ -1,0 +1,65 @@
+{
+  "demo": true,
+  "_note": "演示商品：款号、品名、价格全部虚构，不是任何真实工厂或客户的商品表。trade_price_cny 是演示用拿货价（人民币/件），只给报价公式用，不得外发。",
+  "version": "demo-2026-12",
+  "items": [
+    {
+      "sku": "DEMO-TH01",
+      "name": "演示保温杯 500ml",
+      "name_en": "Demo vacuum thermos 500ml",
+      "spec": "500 mL · 真空保温",
+      "demo": true,
+      "trade_price_cny": 24.0,
+      "aliases": ["thermos", "vacuum flask", "insulated bottle"],
+      "keywords": ["保温杯", "保温壶"]
+    },
+    {
+      "sku": "DEMO-TS02",
+      "name": "演示纯棉T恤",
+      "name_en": "Demo cotton T-shirt",
+      "spec": "纯棉 · 短袖",
+      "demo": true,
+      "trade_price_cny": 14.5,
+      "moq_fob": 1000,
+      "aliases": ["cotton t-shirt", "t-shirt"],
+      "keywords": ["T恤", "短袖"]
+    },
+    {
+      "sku": "DEMO-TB03",
+      "name": "演示帆布托特包",
+      "name_en": "Demo canvas tote bag",
+      "spec": "帆布 · 手提款",
+      "demo": true,
+      "trade_price_cny": 8.8,
+      "aliases": ["tote bag", "canvas bag"],
+      "keywords": ["帆布包", "托特包"]
+    },
+    {
+      "sku": "DEMO-LD04",
+      "name": "演示LED台灯",
+      "name_en": "Demo LED desk lamp",
+      "spec": "LED · 桌面照明",
+      "demo": true,
+      "moq_fob": 300,
+      "fob_tiers": {
+        "USD": [
+          {"min": 300, "price": 6.8},
+          {"min": 1000, "price": 6.45},
+          {"min": 3000, "price": 6.1}
+        ]
+      },
+      "aliases": ["led desk lamp", "desk lamp"],
+      "keywords": ["台灯"]
+    },
+    {
+      "sku": "DEMO-UM05",
+      "name": "演示折叠雨伞",
+      "name_en": "Demo folding umbrella",
+      "spec": "便携折叠款",
+      "demo": true,
+      "trade_price_cny": 12.0,
+      "aliases": ["folding umbrella", "umbrella"],
+      "keywords": ["雨伞", "折叠伞"]
+    }
+  ]
+}

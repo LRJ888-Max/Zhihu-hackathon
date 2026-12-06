@@ -1,0 +1,286 @@
+{
+  "version": "2026-12-04",
+  "purpose": "地区经营数据卡（F20）：报价前的一屏摘要，只做展示，不参与红黄绿判定，不是实时数据承诺。",
+  "disclaimer": "仅供参考，请向报关行、税务顾问或官方来源复核。税率与政策按资料日期，汇率为当日参考值。",
+  "topics": ["关税", "对华附加", "增值税", "小额包裹", "政策", "合规"],
+  "sourceKinds": ["官方", "现行法规", "二手", "可能过时"],
+  "dateTypes": {"发布日": "资料本身的发布或更新日期（默认）", "检索日": "资料没有标发布日期，记录的是检索核对的日期"},
+  "euVatSource": {"name": "欧盟 Your Europe：增值税税率表", "url": "https://europa.eu/youreurope/business/taxation/vat/vat-rules-rates/index_en.htm", "date": "2026-07-13", "kind": "官方"},
+  "euMembers": {
+    "Belgium": {"nameZh": "比利时", "vatStandard": 21, "market": "EU"},
+    "Germany": {"nameZh": "德国", "vatStandard": 19, "market": "EU"},
+    "Spain": {"nameZh": "西班牙", "vatStandard": 21, "market": "EU"},
+    "France": {"nameZh": "法国", "vatStandard": 20, "market": "EU"},
+    "Italy": {"nameZh": "意大利", "vatStandard": 22, "market": "EU"},
+    "Netherlands": {"nameZh": "荷兰", "vatStandard": 21, "market": "EU"},
+    "Poland": {"nameZh": "波兰", "vatStandard": 23, "market": "EU"},
+    "Portugal": {"nameZh": "葡萄牙", "vatStandard": 23, "market": "EU"}
+  },
+  "markets": [
+    {
+      "id": "VN",
+      "country": "Vietnam",
+      "nameZh": "越南",
+      "region": "东南亚",
+      "asOf": "2026-12-04",
+      "summary": "服装 MFN 关税 20%，但凭 Form E 中国原产服装、床品、小家电样例税目都是 0；8% 增值税 2026-12-31 到期未见延期；原产地证正在收紧。",
+      "facts": [
+        {"topic": "关税", "label": "MFN 简单平均税率", "value": "9.5%", "note": "WTO 产品组：服装平均 19.8%（最高 20%），纺织品 9.5%，电机电子 8.7%。2025 年实施税率。", "sources": [{"name": "WTO 越南关税概况", "url": "https://www.wto.org/english/res_e/statis_e/daily_update_e/tariff_profiles/VN_e.pdf", "date": "2026-06", "kind": "官方"}]},
+        {"topic": "关税", "label": "中国原产优惠（凭 Form E）", "value": "样例税目全部 0%：棉 T 恤 6109.10、棉裤 6203.42、床品 6302.21/31、咖啡机 8516.71", "note": "同样税目的 MFN：棉 T 恤 20%、床品 12%、咖啡机 25%。依据 Decree 118/2022/ND-CP 附表（2022–2027 年税率不变），有效期到 2027-12-31；RCEP 税率另见 Decree 129/2022。", "sources": [{"name": "Decree 118/2022/ND-CP 附表扫描件（越南 WTO 中心）", "url": "https://trungtamwto.vn/chuyen-de/22574-nghi-dinh-1182022nd-cp-ve-bieu-thue-nhap-khau-uu-dai-hiep-dinh-acfta-giai-doan-2022--2027", "date": "2022-12-30", "kind": "现行法规"}, {"name": "Caselaw.vn 税号查询（MFN，第三方）", "url": "https://caselaw.vn/chi-tiet-ma-hs/61091010", "date": "2026-12-04", "dateType": "检索日", "kind": "二手"}]},
+        {"topic": "增值税", "label": "增值税", "value": "8%（减按，到 2026-12-31）；标准 10%", "note": "依据 204/2025/QH15 决议和 Decree 174/2025。截至 2026-12-03 没有延期到 2027 的决议，不延期的话 2027-01-01 起恢复 10%。跨年交货的报价要提醒买家。", "sources": [{"name": "越南政府网：第 204/2025/QH15 号决议全文", "url": "https://xaydungchinhsach.chinhphu.vn/toan-van-nghi-quyet-so-204-2025-qh15-ve-giam-thue-gia-tri-gia-tang-119250628082120511.htm", "date": "2025-06-28", "kind": "现行法规"}, {"name": "LuatVietnam：两项减税政策 2027-01-01 起失效", "url": "https://luatvietnam.vn/thue-phi-le-phi/2-chinh-sach-giam-thue-het-hieu-luc-tu-ngay-01-01-2027-565-116486-article.html", "date": "2026-12-03", "kind": "二手"}]},
+        {"topic": "小额包裹", "label": "快件小额免增值税", "value": "已取消（2025-02-18 起）", "note": "Decision 01/2025/QĐ-TTg。关税的小额免税门槛（货值 ≤100 万越南盾）仍在，财政部 2026-09 拟降到 10 万越南盾，是草案。", "sources": [{"name": "EY 越南：取消低值快件免税门槛", "url": "https://www.ey.com/en_vn/technical/tax/tax-and-law-updates/customs-global-trade-alert-march-2025-repeal-of-the-threshold-for-import-duties-and-vat-exemptions-regarding-low-value-express-shipments", "date": "2025-03", "kind": "可能过时"}, {"name": "Vietnam News：财政部拟把免税门槛降到 10 万越南盾", "url": "https://vietnamnews.vn/economy/1799240/ministry-proposes-lowering-tax-exemption-threshold-to-vnd100-000-for-imports-amid-e-commerce-boom.html", "date": "2026-09-09", "kind": "二手"}]},
+        {"topic": "政策", "label": "原产地证收紧", "value": "Circular 26/2026/TT-BCT，2026-08-01 生效", "note": "工贸部加强 C/O 核查，签发出现延误。背景是美国打击经越南转运。", "sources": [{"name": "Tuoi Tre：出口商呼吁解决原产地证签发延误", "url": "https://news.tuoitre.vn/vietnam-exporters-urge-urgent-action-over-certificate-of-origin-issuance-delays-103260814201425149.htm", "date": "2026-08-14", "kind": "二手"}]},
+        {"topic": "政策", "label": "越南货输美的 301 关税", "value": "12.5%（2026-07-24 起）", "note": "和中国货的 301「强迫劳动」税率相同；中国货另有 301 清单 7.5% 和待定的产能过剩提案。把中国货改标越南原产属于违法转运。", "sources": [{"name": "美国联邦公报 91 FR 47318（2026-15181）", "url": "https://www.federalregister.gov/documents/2026/07/28/2026-15181/notice-of-actions-in-section-301-investigations-of-acts-policies-and-practices-of-various-economies", "date": "2026-07-28", "kind": "官方"}]},
+        {"topic": "合规", "label": "产品质量与标签", "value": "新《产品质量法》2026-01-01 生效", "note": "配套标签法规 Decree 37/2026/ND-CP 据报 2026-01-23 生效、旧标签可用 2 年（二手，未逐字核对）。", "sources": [{"name": "Law 78/2025/QH15（LuatVietnam 英文版）", "url": "https://english.luatvietnam.vn/law-no-78-2025-qh15-amending-and-supplementing-a-number-of-articles-of-the-law-on-product-and-goods-quality-dated-june-18-2025-of-the-national-assem-405699-doc1.html", "date": "2025-06-18", "kind": "现行法规"}]}
+      ],
+      "fx": {"pair": "CNY/VND", "rate": 3974.1, "display": "1 人民币 = 3,850.73–3,974.10 越南盾（转账买入–卖出）", "date": "2026-12-05", "source": {"name": "Vietcombank 牌价（越南时间）", "url": "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx", "date": "2026-12-05", "kind": "二手"}},
+      "tips": ["主要港口：胡志明市 Cat Lai（南部）、海防（北部）。", "询盘要求标「Made in Vietnam」、出越南原产地证或写明转口美国的，按高风险处理。"],
+      "zhihu": [
+        {"title": "在越南做生意时，如何有效进行跨境收款？", "url": "https://www.zhihu.com/question/10618300623", "why": "越南买家付款习惯、越南盾收款、中间行手续费", "account": "未知（同主题有收款平台推广）", "status": "未登录核对"},
+        {"title": "做外贸遇见拖延压价型，试探型客户如何处理？", "url": "https://www.zhihu.com/question/1931369978432565566/answer/1970077101664237170", "why": "以越南客户为例：拖延、拿报价比价", "account": "机构号", "status": "未登录核对"}
+      ],
+      "unverified": ["棉裤、床品 6302.31、8516.79 的现行 MFN（只有 2021 年数据）", "8% 增值税会不会在 12 月下旬临时延期（月底再查）", "纺织品甲醛限量标准现状"]
+    },
+    {
+      "id": "TH",
+      "country": "Thailand",
+      "nameZh": "泰国",
+      "region": "东南亚",
+      "asOf": "2026-12-04",
+      "summary": "服装 MFN 关税很高（平均 29.6%），凭 Form E 可降到 0（2021 年数据）；小包免税 2026 年起取消，2027 年初快件关税还要上调。",
+      "facts": [
+        {"topic": "关税", "label": "MFN 简单平均税率", "value": "9.9%", "note": "WTO 产品组：服装平均 29.6%（最高 60%），纺织品 8.5%，电机电子 6.6%。2025 年实施税率。", "sources": [{"name": "WTO 泰国关税概况", "url": "https://www.wto.org/english/res_e/statis_e/daily_update_e/tariff_profiles/TH_e.pdf", "date": "2026-06", "kind": "官方"}]},
+        {"topic": "关税", "label": "中国原产优惠（凭 Form E）", "value": "服装、床品、咖啡机样例税目 0%；8516.79 为 5%", "note": "同样税目的 MFN 多为 30%。这是 2021 年数据，泰国海关查询站连不上，2026 年现行税率未核实。", "sources": [{"name": "世界银行 WITS / TRAINS 泰国对华税率（数据年份 2021）", "url": "https://wits.worldbank.org/tariff/trains/en/country/THA/partner/CHN/product/all", "date": "2026-12-04", "dateType": "检索日", "kind": "可能过时"}]},
+        {"topic": "增值税", "label": "增值税", "value": "7%（延至 2027-09-30）", "note": "Royal Decree 807。法定税率 10%。", "sources": [{"name": "Forvis Mazars：泰国 7% 增值税再延一年", "url": "https://www.forvismazars.com/th/en/insights/doing-business-in-thailand/tax/thailand-extends-7-vat-rate-for-one-year", "date": "2026-08", "kind": "二手"}]},
+        {"topic": "小额包裹", "label": "1,500 泰铢以下免税", "value": "已取消（2026-01-01 起）", "note": "货值 ≥1 泰铢即征关税和 7% 增值税（海关公告 219/2568）。", "sources": [{"name": "Forvis Mazars：泰国电商进口关税 2026", "url": "https://www.forvismazars.com/th/en/insights/doing-business-in-thailand/tax/thailand-e-commerce-import-duty-2026", "date": "2026-12-04", "dateType": "检索日", "kind": "二手"}]},
+        {"topic": "政策", "label": "快件关税按法定上限征收", "value": "内阁 2026-11 批准，封顶 30%，预计 2027 年初实施", "note": "针对快件、邮政和电商保税区货物，并取消 Section 12 减免。整柜和适用 FTA 优惠税率的货物不受影响。", "sources": [{"name": "The Nation：泰国上调快件进口关税", "url": "https://www.nationthailand.com/business/economy/40073398", "date": "2026-11-12", "kind": "二手"}]},
+        {"topic": "合规", "label": "TISI 强制认证", "value": "冷热饮水机、油炸锅（≤5 升）、吹风机和夹发器等 2025-10-01 起强制；微波炉 2025-12-30 起", "note": "2025-10 警方查扣无 TIS 标志的吹风机、夹发器近 1.4 万件。电商平台「高风险商品」清单 2025-12-30 发布。", "sources": [{"name": "UL：2025 年第二季度全球市场准入简报", "url": "https://www.ul.com/news/global-market-access-regulatory-newsletter-q2-2025", "date": "2025-06", "kind": "可能过时"}, {"name": "Tilleke & Gibbins：泰国发布电商高风险商品清单", "url": "https://www.tilleke.com/insights/thailand-issues-high-risk-product-list-for-digital-marketplaces/", "date": "2026-12-04", "dateType": "检索日", "kind": "二手"}]},
+        {"topic": "政策", "label": "泰国货输美的 301 关税", "value": "12.5%（2026-07-24 起）", "note": "同一份联邦公报。", "sources": [{"name": "美国联邦公报 91 FR 47318（2026-15181）", "url": "https://www.federalregister.gov/documents/2026/07/28/2026-15181/notice-of-actions-in-section-301-investigations-of-acts-policies-and-practices-of-various-economies", "date": "2026-07-28", "kind": "官方"}]}
+      ],
+      "fx": {"pair": "CNY/THB", "rate": 5.0687, "display": "1 人民币 = 5.0687 泰铢", "date": "2026-12-04", "source": {"name": "中国外汇交易中心人民币汇率中间价", "url": "https://www.chinamoney.com.cn/chinese/bkccpr/", "date": "2026-12-04", "kind": "官方"}},
+      "tips": ["主要港口：林查班 Laem Chabang、曼谷港。", "客户要求拆小包走快件的，提醒税未必更低；整柜 + Form E 不受快件新规影响。"],
+      "zhihu": [
+        {"title": "泰国取消了小包裹免税，东南亚是否是会逐步跟进，中国该如何应对？", "url": "https://www.zhihu.com/question/1991090922306434219/answer/1997244530815157537", "why": "2026-01-01 起取消 1,500 泰铢免税门槛", "account": "机构号", "status": "未登录核对"},
+        {"title": "泰国TISI认证具体是什么？难做吗？", "url": "https://www.zhihu.com/question/604201220", "why": "TISI 强制认证、需要本地持证人", "account": "未知（回答可能多为认证机构）", "status": "未登录核对"}
+      ],
+      "unverified": ["2026 年现行 ACFTA / MFN 税率（只有 2021 年数据）", "TISI 强制标准的皇家公报原件（官网有验证码）"]
+    },
+    {
+      "id": "MY",
+      "country": "Malaysia",
+      "nameZh": "马来西亚",
+      "region": "东南亚",
+      "asOf": "2026-12-04",
+      "summary": "服装 MFN 关税很低（平均 0.2%），但销售税 2025-07 扩围；小家电要能源委员会认证；对美原产地证查得严。",
+      "facts": [
+        {"topic": "关税", "label": "MFN 简单平均税率", "value": "5.5%", "note": "WTO 产品组：服装平均 0.2%（最高 20%），纺织品 8.9%，电机电子 4.0%。", "sources": [{"name": "WTO 马来西亚关税概况", "url": "https://www.wto.org/english/res_e/statis_e/daily_update_e/tariff_profiles/MY_e.pdf", "date": "2026-06", "kind": "官方"}]},
+        {"topic": "关税", "label": "中国原产优惠（凭 Form E）", "value": "样例税目全部 0%：棉 T 恤、棉裤、床品、咖啡机", "note": "服装、床品 MFN 本来就是 0；咖啡机 8516.71 的 MFN 是 20%。", "sources": [{"name": "马来西亚海关 ezHS 税则查询", "url": "https://ezhs.customs.gov.my/", "date": "2026-12-04", "dateType": "检索日", "kind": "官方"}]},
+        {"topic": "增值税", "label": "销售税（SST）", "value": "服装、床品、小家电样例税目都是 10%", "note": "2025-07-01 起扩围：必需品免税，其余 5% 或 10%（P.U.(A) 170/2025、171/2025）。进口环节同样征收。2026-01 的调整只涉及租赁服务和农资。", "sources": [{"name": "马来西亚海关 ezHS 税则查询（SST 栏）", "url": "https://ezhs.customs.gov.my/", "date": "2026-12-04", "dateType": "检索日", "kind": "官方"}, {"name": "马来西亚财政部：销售税税率调整与服务税扩围", "url": "https://mof.gov.my/portal/en/news/press-release/targeted-revision-of-sales-tax-rate-and-expansion-of-service-tax-scope-effective-1-july-2025", "date": "2025-06-09", "kind": "现行法规"}]},
+        {"topic": "小额包裹", "label": "低价值商品税（LVG）", "value": "网购 ≤RM500 征 10%（2024-01-01 起）", "note": "空运快件、邮包另有 CIF ≤RM500 的免税额度，是另一套机制。", "sources": [{"name": "马来西亚财政部：网购进口低价值商品征销售税", "url": "https://mof.gov.my/portal/en/news/press-release/sales-tax-on-imported-low-value-goods-sold-online", "date": "2026-12-04", "dateType": "检索日", "kind": "官方"}]},
+        {"topic": "政策", "label": "对美出口原产地证", "value": "2025-05 起由贸工部独家签发，2025-08 起取消自动审批", "note": "美方 2026-08 把马来西亚列为转运风险第 2 级。", "sources": [{"name": "The Star：贸工部成为对美非优惠原产地证唯一签发机构", "url": "https://www.thestar.com.my/news/nation/2025/05/05/miti-to-be-sole-issuer-of-non-preferential-certificates-of-origin-for-us-bound-shipments", "date": "2025-05-05", "kind": "可能过时"}, {"name": "NST：美方转运风险第 2 级", "url": "https://www.nst.com.my/amp/business/economy/2026/08/1513422/us-tier-2-illegal-transshipment-risk-classification-threatens", "date": "2026-08", "kind": "二手"}]},
+        {"topic": "合规", "label": "电器认证", "value": "受管制电器要能源委员会 CoA，清关后做 SIRIM 批次检测", "note": "2026-09-28 起改用新的申请平台。", "sources": [{"name": "马来西亚能源委员会：如何确认电器已获准销售", "url": "https://www.st.gov.my/how-ensure-equipment-approved-sale-market", "date": "2026-12-04", "dateType": "检索日", "kind": "官方"}]},
+        {"topic": "政策", "label": "马来西亚货输美的 301 关税", "value": "10%（2026-07-24 起）", "note": "纺织服装另有关税配额安排（按进口美国原料挂钩）。", "sources": [{"name": "美国联邦公报 91 FR 47318（2026-15181）", "url": "https://www.federalregister.gov/documents/2026/07/28/2026-15181/notice-of-actions-in-section-301-investigations-of-acts-policies-and-practices-of-various-economies", "date": "2026-07-28", "kind": "官方"}]}
+      ],
+      "fx": {"pair": "CNY/MYR", "rate": 0.62342, "display": "1 人民币 = 0.62342 马来西亚林吉特", "date": "2026-12-04", "source": {"name": "中国外汇交易中心人民币汇率中间价", "url": "https://www.chinamoney.com.cn/chinese/bkccpr/", "date": "2026-12-04", "kind": "官方"}},
+      "tips": ["主要港口：巴生港 Port Klang、丹戎帕拉帕斯。", "卖小家电先问买家有没有能源委员会 CoA。"],
+      "zhihu": [
+        {"title": "做外贸，马来西亚市场怎么样？", "url": "https://www.zhihu.com/question/588517506", "why": "马来客户特点和市场概况", "account": "未知", "status": "未登录核对"},
+        {"title": "电子产品出口马来西亚需要做什么认证？只做SIRIM就可以了吗？", "url": "https://www.zhihu.com/question/494785334", "why": "CoA 和 SIRIM 的区别", "account": "未知（回答可能多为认证机构）", "status": "未登录核对"}
+      ],
+      "unverified": ["销售税税率令附表原文（结论来自海关 ezHS）", "2026 年对华反倾销新案"]
+    },
+    {
+      "id": "ID",
+      "country": "Indonesia",
+      "nameZh": "印尼",
+      "region": "东南亚",
+      "asOf": "2026-12-04",
+      "summary": "进口门槛最高：服装纺织要进口许可和工业部技术意见，凭 Form E 服装仍有 5% 关税；小包 3 美元以上就征税。",
+      "facts": [
+        {"topic": "关税", "label": "MFN 简单平均税率", "value": "8.0%", "note": "WTO 产品组：服装平均 23.9%（最高 30%），纺织品 11.5%，电机电子 6.3%。", "sources": [{"name": "WTO 印尼关税概况", "url": "https://www.wto.org/english/res_e/statis_e/daily_update_e/tariff_profiles/ID_e.pdf", "date": "2026-06", "kind": "官方"}]},
+        {"topic": "关税", "label": "中国原产优惠（凭 Form E）", "value": "服装、床品 5%（MFN 25%）；咖啡机 8516.71 为 0%（MFN 15%）", "note": "服装、床品的 ACFTA 税率停在 5%，推测属敏感清单（清单原文未见）。另有进口预缴所得税 PPh 7.5%。", "sources": [{"name": "印尼国家单一窗口 INSW 商品详情", "url": "https://www.insw.go.id/intr", "date": "2026-12-04", "dateType": "检索日", "kind": "官方"}]},
+        {"topic": "对华附加", "label": "棉机织布（面料）保障税", "value": "2026-01-10 至 2029-01-09，中国不在豁免名单", "note": "针对面料，不是成衣。窗帘类保障税据报延至 2028 年（PMK 36/2026）。", "sources": [{"name": "The Star：印尼对棉布进口征保障税", "url": "https://www.thestar.com.my/business/business-news/2026/01/09/safeguard-duties-on-cotton-fabric-imports-imposed", "date": "2026-01-09", "kind": "二手"}]},
+        {"topic": "对华附加", "label": "成衣保障税", "value": "已于 2024-11-11 到期，延期调查 2025-09-29 终止，未续征", "note": "原措施按件征收（PMK 142/2021）。2026 年没有找到服装新立案。", "sources": [{"name": "WTO 保障措施通报 G/SG/N/10/IDN/28/Suppl.2", "url": "https://docs.wto.org/dol2fe/Pages/SS/directdoc.aspx?filename=q:/G/SG/N10IDN28S2.pdf", "date": "2025-10-06", "kind": "现行法规"}]},
+        {"topic": "增值税", "label": "增值税（PPN）", "value": "实际 11%（名义 12% 只适用奢侈品）", "note": "非奢侈品按 11/12 税基计算，2026 年不变。", "sources": [{"name": "PwC 税务概要：印尼其他税种", "url": "https://taxsummaries.pwc.com/Indonesia/Corporate/Other-taxes", "date": "2026-06", "kind": "二手"}]},
+        {"topic": "小额包裹", "label": "包裹关税", "value": "FOB ≤3 美元免关税；3–1,500 美元多数按 7.5%", "note": "9 类商品另按 0%、15%、25% 三档固定税率（PMK 4/2025）。税从第 1 美元起征。截至 2026-09 门槛未变。", "sources": [{"name": "印尼税务总局：PMK 4/2025 解读", "url": "https://www.pajak.go.id/id/artikel/menyoal-pokok-perubahan-perpajakan-barang-kiriman-dalam-pmk-42025", "date": "2025-03-05", "kind": "现行法规"}, {"name": "DDTC News：周边国家下调小额门槛", "url": "https://news.ddtc.co.id/berita/internasional/1822452/negara-tetangga-akan-pangkas-de-minimis-barang-kiriman-jadi-rp67900", "date": "2026-09-15", "kind": "二手"}]},
+        {"topic": "政策", "label": "进口许可", "value": "Permendag 16/2025（据 INSW 已被 18/2026 修订）、37/2025；纺织品另由 17/2025 管理", "note": "服装还要进口批准（PI）和装船前检验报告（LS）。纺织品进口要工业部技术意见（Pertek，MOI Reg 27/2025）。买家拿不出进口识别号（API）、进口批准（PI）和 Pertek，整柜大概率清不了关。", "sources": [{"name": "Baker McKenzie：印尼新进口框架", "url": "https://www.bakermckenzie.com/en/insight/publications/alerts/2025/11/indonesia-new-import-framework-brings-greater-clarity-for-importers", "date": "2025-11", "kind": "可能过时"}]},
+        {"topic": "合规", "label": "SNI 强制认证", "value": "音视频电子产品 2025-06-02 起强制 SNI IEC 62368-1", "note": "依据 Permenperin 75/2024。", "sources": [{"name": "TÜV SÜD：印尼工业部电子产品新规", "url": "https://www.tuvsud.com/en/knowledge-hub/technical-updates/consumer-products-and-retail-essentials/indonesian-ministry-of-industry-issued-regulation-for-electronic-devices", "date": "2025-06", "kind": "可能过时"}]},
+        {"topic": "政策", "label": "印尼货输美的 301 关税", "value": "10%（2026-07-24 起）", "note": "纺织服装另有关税配额安排。", "sources": [{"name": "美国联邦公报 91 FR 47318（2026-15181）", "url": "https://www.federalregister.gov/documents/2026/07/28/2026-15181/notice-of-actions-in-section-301-investigations-of-acts-policies-and-practices-of-various-economies", "date": "2026-07-28", "kind": "官方"}]}
+      ],
+      "fx": {"pair": "CNY/IDR", "rate": 2780.88, "display": "1 人民币 = 2,752.88–2,780.88 印尼盾（买入–卖出）", "date": "2026-12-04", "source": {"name": "印尼央行交易汇率", "url": "https://www.bi.go.id/en/statistik/informasi-kurs/transaksi-bi/default.aspx", "date": "2026-12-04", "kind": "官方"}},
+      "tips": ["主要港口：雅加达 Tanjung Priok、泗水 Tanjung Perak。", "服装纺织询盘先问买家的进口识别号、进口批准和 Pertek。"],
+      "zhihu": [
+        {"title": "印尼SNI新规有什么？", "url": "https://www.zhihu.com/question/1885637254707390159", "why": "SNI 强制认证新规", "account": "未知", "status": "未登录核对"},
+        {"title": "想发货印尼，又担心不知道是不是敏感货怎么办？", "url": "https://www.zhihu.com/question/1952043776001422540/answer/1952377634915853387", "why": "敏感货、许可证、HS 编码监管条件", "account": "机构号", "status": "未登录核对"}
+      ],
+      "unverified": ["服装、床品 5% 是否属于敏感清单（清单原文未见）", "8516.79 的税率", "玩具、纺织品的 SNI 强制要求"]
+    },
+    {
+      "id": "PH",
+      "country": "Philippines",
+      "nameZh": "菲律宾",
+      "region": "东南亚",
+      "asOf": "2026-12-04",
+      "summary": "服装关税 15% 左右，增值税 12%；家电和插头插座类要 PS / ICC 认证。",
+      "facts": [
+        {"topic": "关税", "label": "MFN 简单平均税率", "value": "5.9%", "note": "WTO 产品组：服装平均 14.8%（最高 15%），纺织品 9.1%，电机电子 3.1%。", "sources": [{"name": "WTO 菲律宾关税概况", "url": "https://www.wto.org/english/res_e/statis_e/daily_update_e/tariff_profiles/PH_e.pdf", "date": "2026-06", "kind": "官方"}]},
+        {"topic": "增值税", "label": "增值税", "value": "12%", "note": "进口税基 = 完税价格 + 关税 + 消费税等。未见调整计划。", "sources": [{"name": "PwC 税务概要：菲律宾其他税种", "url": "https://taxsummaries.pwc.com/philippines/corporate/other-taxes", "date": "2026-08-01", "kind": "二手"}]},
+        {"topic": "关税", "label": "中国原产优惠（凭 Form E）", "value": "棉 T 恤、棉裤 0%（MFN 15%）；床品 5%（MFN 20%）；咖啡机 0%（MFN 3%）", "note": "关税委员会税则查询取 2026 年税率；床品 5% 推测属敏感轨道，清单原文未见。", "sources": [{"name": "菲律宾关税委员会 Tariff Finder", "url": "https://finder.tariffcommission.gov.ph/search-by-code", "date": "2026-12-04", "dateType": "检索日", "kind": "官方"}]},
+        {"topic": "小额包裹", "label": "小额免税", "value": "FOB 或 FCA 货值 ≤10,000 比索免关税和税", "note": "按 FOB / FCA 算，不是 CIF（CMTA 第 423 条），烟酒仍要交消费税。财政部 2026-11 表示还在研究取消，并称需要国会修法。CAO 02-2025 另调整了小额货物进口处理费（250–2,000 比索）。", "sources": [{"name": "RA 10863（CMTA）第 423 条", "url": "https://lawphil.net/statutes/repacts/ra2016/ra_10863_2016.html", "date": "2016-05-30", "kind": "现行法规"}, {"name": "PhilNews：财政部研究取消小额免税", "url": "https://philnews.ph/2026/11/03/de-minimis-rule-dof-review-tax-exemption-imports", "date": "2026-11-03", "kind": "二手"}, {"name": "菲律宾海关 CAO 02-2025", "url": "https://customs.gov.ph/wp-content/uploads/2025/04/2025CAO-02-2025.pdf", "date": "2025-04", "kind": "现行法规"}]},
+        {"topic": "合规", "label": "PS / ICC 强制认证", "value": "111 类产品，家电最多", "note": "进口受管制产品要贴 ICC 防伪标。清单截至 2024-09，可能已更新。", "sources": [{"name": "菲律宾贸工部标准局：产品认证", "url": "https://bps.dti.gov.ph/product-certification", "date": "2026-12-04", "dateType": "检索日", "kind": "官方"}]},
+        {"topic": "政策", "label": "菲律宾货输美的 301 关税", "value": "12.5%（2026-07-24 起）", "note": "同一份联邦公报。", "sources": [{"name": "美国联邦公报 91 FR 47318（2026-15181）", "url": "https://www.federalregister.gov/documents/2026/07/28/2026-15181/notice-of-actions-in-section-301-investigations-of-acts-policies-and-practices-of-various-economies", "date": "2026-07-28", "kind": "官方"}]}
+      ],
+      "fx": {"pair": "CNY/PHP", "rate": 9.6234, "display": "1 人民币 = 9.6234 菲律宾比索", "date": "2026-12-04", "source": {"name": "菲律宾央行参考汇率", "url": "https://www.bsp.gov.ph/Statistics/RERB/RERB.xlsx", "date": "2026-12-04", "kind": "官方"}},
+      "tips": ["主要港口：马尼拉南港 / MICT、宿务。", "小家电、插头插座类询盘先确认有没有 ICC。"],
+      "zhihu": [
+        {"title": "菲律宾清关的相关问题？", "url": "https://www.zhihu.com/question/458163941", "why": "菲律宾进口清关", "account": "未知", "status": "未登录核对"},
+        {"title": "有哪些出口到菲律宾的货物需要我国出口方进行清关?", "url": "https://www.zhihu.com/question/1915747129592374951/answer/1915825599865427374", "why": "两边清关责任怎么分", "account": "未知", "status": "未登录核对"}
+      ],
+      "unverified": ["小额门槛是否按 CPI 做过三年一次的调整", "PS / ICC 清单 2024-09 之后的更新"]
+    },
+    {
+      "id": "SG",
+      "country": "Singapore",
+      "nameZh": "新加坡",
+      "region": "东南亚",
+      "asOf": "2026-12-04",
+      "summary": "零关税、GST 9%；买家多是转口商，要按最终目的国审，转运货物不能申报新加坡原产。",
+      "facts": [
+        {"topic": "关税", "label": "MFN 简单平均税率", "value": "0%", "note": "服装、纺织、电子都是 0。Form E 对关税没意义，主要用于转口单证。", "sources": [{"name": "WTO 新加坡关税概况", "url": "https://www.wto.org/english/res_e/statis_e/daily_update_e/tariff_profiles/SG_e.pdf", "date": "2026-06", "kind": "官方"}]},
+        {"topic": "增值税", "label": "消费税（GST）", "value": "9%", "note": "未见调整计划。", "sources": [{"name": "新加坡税务局：现行 GST 税率", "url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/current-gst-rates", "date": "2025-06-13", "kind": "现行法规"}]},
+        {"topic": "小额包裹", "label": "低价值商品 GST", "value": "单件 ≤S$400 走海外卖家注册制在销售环节征 GST", "note": "注册门槛：全球营业额超过 S$100 万且对新加坡 B2C 销售超过 S$10 万。卖家未注册、整票 CIF 超过 S$400 的在进口时征。", "sources": [{"name": "新加坡税务局：低价值商品 GST", "url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-and-digital-economy/gst-on-imports-of-low-value-goods", "date": "2026-01", "kind": "官方"}]},
+        {"topic": "政策", "label": "转运原产地申报", "value": "没有实质性加工的转运货物不能申报为新加坡原产", "note": "2026-08 海关起诉了一起虚报寝具原产地的案件。", "sources": [{"name": "The Star：转运企业须申报真实原产地", "url": "https://www.thestar.com.my/aseanplus/aseanplus-news/2026/08/15/firms-transshipping-through-singapore-must-declare-the-true-country-of-origin-of-goods-says-trade-ministry", "date": "2026-08-15", "kind": "二手"}]},
+        {"topic": "政策", "label": "新加坡货输美的 301 关税", "value": "12.5%（2026-07-24 起）", "note": "同一份联邦公报。", "sources": [{"name": "美国联邦公报 91 FR 47318（2026-15181）", "url": "https://www.federalregister.gov/documents/2026/07/28/2026-15181/notice-of-actions-in-section-301-investigations-of-acts-policies-and-practices-of-various-economies", "date": "2026-07-28", "kind": "官方"}]}
+      ],
+      "fx": {"pair": "SGD/CNY", "rate": 5.1625, "display": "1 新加坡元 = 5.1625 人民币", "date": "2026-12-04", "source": {"name": "中国外汇交易中心人民币汇率中间价", "url": "https://www.chinamoney.com.cn/chinese/bkccpr/", "date": "2026-12-04", "kind": "官方"}},
+      "tips": ["新加坡买家多为转口贸易商或区域分销商，要问清最终目的国。", "转口去美国的，不能配合改原产地。"],
+      "zhihu": [],
+      "unverified": ["知乎上没有找到新加坡买家付款、清关的问答页（相关内容多在专栏）"]
+    },
+    {
+      "id": "US",
+      "country": "United States",
+      "nameZh": "美国",
+      "region": "北美",
+      "asOf": "2026-12-04",
+      "summary": "中国服装关税层层叠加（棉 T 恤合计约 36.5%）；12-03 又公布最高 20% 的新提案，2027-01-25 起听证；800 美元小额免税已无限期暂停。",
+      "facts": [
+        {"topic": "关税", "label": "MFN 基础税率（举例）", "value": "棉针织 T 恤 6109.10.00：16.5%；化纤毛衫 6110.30.30：32%；棉梭织裤 6203.42.40：16.6%", "note": "按 8 位税号查，不同品类差很多。", "sources": [{"name": "美国国际贸易委员会 HTS 查询", "url": "https://hts.usitc.gov/reststop/search?keyword=6109.10.00", "date": "2026-12-04", "kind": "官方"}]},
+        {"topic": "对华附加", "label": "301 强迫劳动关税", "value": "12.5%（2026-07-24 起）", "note": "对所有中国商品加征，232 项下商品等豁免。", "sources": [{"name": "美国联邦公报 91 FR 47318（2026-15181）", "url": "https://www.federalregister.gov/documents/2026/07/28/2026-15181/notice-of-actions-in-section-301-investigations-of-acts-policies-and-practices-of-various-economies", "date": "2026-07-28", "kind": "官方"}]},
+        {"topic": "对华附加", "label": "301 原有清单（List 4A）", "value": "7.5%，四年审查后继续征收", "note": "棉 T 恤、毛衫、袜子、床品、塑料餐厨具在 List 4A（据 2019 年清单原件，可能已调整）；棉梭织裤据称在暂停的 List 4B，未核实。", "sources": [{"name": "美国联邦公报：技术转让 301 行动继续执行（2026-20510）", "url": "https://www.federalregister.gov/documents/2026/10/07/2026-20510/continuation-of-actions-chinas-acts-policies-and-practices-related-to-technology-transfer", "date": "2026-10-07", "kind": "官方"}]},
+        {"topic": "对华附加", "label": "IEEPA「芬太尼」「对等」关税", "value": "已作废（最高法院 2026-02-20 判决）", "note": "Learning Resources v. Trump（24-1287）。已交的 IEEPA 关税可经 CBP 申请退款；替代它的 Section 122 全球 10% 附加税已于 2026-07-24 到期。判决结论与退款进展据律所转述。", "sources": [{"name": "美国最高法院 2025 年度判决列表", "url": "https://www.supremecourt.gov/opinions/slipopinion/25", "date": "2026-02-20", "kind": "官方"}, {"name": "BDO：IEEPA 退款进展", "url": "https://www.bdo.com/insights/tax/update-on-cbp-ieepa-refund-progress-and-new-orders-from-the-us-court-of-international-trade", "date": "2026-05", "kind": "二手"}]},
+        {"topic": "政策", "label": "301 结构性产能过剩提案（未生效）", "value": "多数中国商品最高 20%（含已征的 12.5%），Annex A 商品最高 10%，接触不力可提到最高 40%", "note": "2027-01-05 截止提交意见，2027-01-25 起听证。跨年报价要写明关税变动由谁承担。", "sources": [{"name": "美国联邦公报：301 产能过剩拟议行动（2026-24549）", "url": "https://www.federalregister.gov/documents/2026/12/03/2026-24549/notice-of-determination-and-request-for-comments-concerning-proposed-action-in-the-section-301", "date": "2026-12-03", "kind": "官方"}]},
+        {"topic": "小额包裹", "label": "800 美元小额免税", "value": "无限期暂停（非邮政渠道，2026-06-24 起）", "note": "所有 800 美元以下货物都要正式或非正式报关。邮政渠道另有规定，未核实。", "sources": [{"name": "美国联邦公报：无限期暂停小额免税（2026-12670）", "url": "https://www.federalregister.gov/documents/2026/06/24/2026-12670/indefinite-suspension-of-the-de-minimis-exemption-for-merchandise-arriving-through-all-modes-other", "date": "2026-06-24", "kind": "官方"}]},
+        {"topic": "增值税", "label": "销售税", "value": "无联邦增值税；州 + 地方销售税人口加权平均 7.53%", "note": "在零售环节征，不在进口环节征。", "sources": [{"name": "Tax Foundation：2026 年中各州销售税", "url": "https://taxfoundation.org/data/all/state/2026-sales-tax-rates-midyear/", "date": "2026-07", "kind": "二手"}]},
+        {"topic": "合规", "label": "UFLPA 实体清单", "value": "187 家（2026-08-03 一次新增 43 家）", "note": "其中 19 家不在新疆。棉制品询盘要问清棉花来源和溯源文件。", "sources": [{"name": "Covington：UFLPA 实体清单扩容", "url": "https://www.cov.com/en/news-and-insights/insights/2026/08/dhs-expands-uflpa-entity-list-amid-intensifying-enforcement-landscape", "date": "2026-08", "kind": "二手"}]},
+        {"topic": "合规", "label": "儿童产品合规证书", "value": "2026-07-08 起必须在 ACE 电子申报", "note": "保税区进口的从 2027-01-08 起。", "sources": [{"name": "美国消费品安全委员会：eFiling", "url": "https://www.cpsc.gov/eFiling", "date": "2026-07", "kind": "官方"}]},
+        {"topic": "合规", "label": "「FDA 证书」", "value": "FDA 不签发、不承认任何注册证书", "note": "注册号不代表 FDA 批准。对方要「FDA 证书」或说能代办，都要核实。", "sources": [{"name": "美国 FDA：食品设施注册信息保护提示", "url": "https://www.fda.gov/food/hfp-constituent-updates/fda-advises-human-and-animal-food-facilities-protect-their-food-facility-registration-information", "date": "2026-07-20", "kind": "官方"}]}
+      ],
+      "fx": {"pair": "USD/CNY", "rate": 6.705, "display": "1 美元 = 6.7050 人民币", "date": "2026-12-04", "source": {"name": "中国外汇交易中心人民币汇率中间价", "url": "https://www.chinamoney.com.cn/chinese/bkccpr/", "date": "2026-12-04", "kind": "官方"}},
+      "tips": ["客户要 DDP（含税到门）等于你做进口商、自己扛关税，默认报 FOB 或 FCA；一定要做 DDP，合同写明关税变动由买方承担。", "对方要「FDA 证书」或说能代办，按风险信号处理。"],
+      "zhihu": [
+        {"title": "美国征收关税会对外贸从业者带来哪些冲击？当下外贸从业者的境况如何，应该怎样应对？", "url": "https://www.zhihu.com/question/1891788075438400806", "why": "加征关税后怎么和美国客户谈价、分担关税", "account": "未知", "status": "未登录核对"},
+        {"title": "美国正式取消对中国不超过800美元的小额包裹免税政策，是出于何原因？这将对中美跨境电商造成什么影响？", "url": "https://www.zhihu.com/question/1902334329889232673", "why": "小额免税取消的影响", "account": "未知", "status": "未登录核对"},
+        {"title": "美国FDA可以做哪些产品？出口美国必须要做FDA认证吗？", "url": "https://www.zhihu.com/question/473895088", "why": "分清 FDA 注册、检测和批准", "account": "未知（回答可能多为认证机构）", "status": "未登录核对"}
+      ],
+      "unverified": ["棉梭织裤是否在 301 List 4A", "232 家具和钢制家用器皿的现行税率", "已清算报关单的 IEEPA 退款结果", "邮政渠道小额包裹的现行规定"]
+    },
+    {
+      "id": "EU",
+      "country": null,
+      "nameZh": "欧盟",
+      "region": "欧洲",
+      "asOf": "2026-12-04",
+      "summary": "服装关税约 12%，再按（CIF + 关税）征各国增值税；150 欧元以下小包 7 月起每个税号 3 欧元、11 月起每件再加 2 欧元处理费；GPSR 要欧盟境内负责人。",
+      "facts": [
+        {"topic": "关税", "label": "MFN 税率（举例）", "value": "棉针织 T 恤 6109 10 00：12%", "note": "官方 TARIC 页面没有抓到，用的是第三方税则数据，英国同一税号也是 12%，可以对照。家居用品要逐个税号查。", "sources": [{"name": "Celna24 税则查询（第三方）", "url": "https://celna24.pl/customs-tariff/610910", "date": "2026-02", "kind": "二手"}]},
+        {"topic": "对华附加", "label": "反倾销（相关品类）", "value": "中国陶瓷餐厨具：单独税率 13.1%–18.3%", "note": "实施条例 2026/274。「其他所有公司」的现行税率未核实。服装没有对华附加税。", "sources": [{"name": "EUR-Lex 实施条例 (EU) 2026/274", "url": "https://eur-lex.europa.eu/eli/reg_impl/2026/274/oj/eng", "date": "2026-02-05", "kind": "官方"}]},
+        {"topic": "小额包裹", "label": "150 欧元以下包裹临时关税", "value": "每个税号 3 欧元（2026-07-01 至 2028-07-01）", "note": "按税号算，不按件数：5 件 T 恤算 3 欧元，3 件 T 恤加 1 块手表算 6 欧元。", "sources": [{"name": "欧盟委员会：低价值包裹 3 欧元关税", "url": "https://commission.europa.eu/news-and-media/news/ensuring-fairness-and-safety-eur3-customs-duty-low-value-parcels-2026-06-29_en", "date": "2026-06-29", "kind": "官方"}]},
+        {"topic": "小额包裹", "label": "欧盟处理费", "value": "每件 2 欧元（2026-11-01 起）", "note": "委托条例 (EU) 2026/2152 第 1–2 条。", "sources": [{"name": "EUR-Lex 委托条例 (EU) 2026/2152", "url": "https://eur-lex.europa.eu/eli/reg_del/2026/2152/oj/eng", "date": "2026-09-21", "kind": "官方"}]},
+        {"topic": "合规", "label": "通用产品安全条例（GPSR）", "value": "2024-12-13 起适用，要有欧盟境内负责人", "note": "", "sources": [{"name": "EUR-Lex 条例 (EU) 2023/988", "url": "https://eur-lex.europa.eu/eli/reg/2023/988/oj/eng", "date": "2023-05-10", "kind": "现行法规"}]},
+        {"topic": "合规", "label": "包装与包装废弃物条例（PPWR）", "value": "2026-08-12 起适用", "note": "统一分类标签等部分条款更晚适用。", "sources": [{"name": "EUR-Lex 条例 (EU) 2025/40", "url": "https://eur-lex.europa.eu/eli/reg/2025/40/oj/eng", "date": "2025-01-22", "kind": "现行法规"}]},
+        {"topic": "政策", "label": "禁止销毁未售服装鞋履", "value": "大企业 2026-07-19 起适用", "note": "生态设计条例（ESPR）的一部分；纺织品数字产品护照另有时间表。", "sources": [{"name": "欧盟委员会环境总司", "url": "https://environment.ec.europa.eu/news/ban-destruction-unsold-clothes-and-shoes-enters-application-2026-07-17_en", "date": "2026-07-17", "kind": "官方"}]},
+        {"topic": "合规", "label": "强迫劳动产品禁令", "value": "2027-12-14 起适用", "note": "", "sources": [{"name": "EUR-Lex 条例 (EU) 2024/3015", "url": "https://eur-lex.europa.eu/eli/reg/2024/3015/oj/eng", "date": "2024-12-12", "kind": "现行法规"}]},
+        {"topic": "政策", "label": "纺织品生产者延伸责任（EPR）", "value": "成员国须在 2028-04-17 前建立制度", "note": "", "sources": [{"name": "EUR-Lex 指令 (EU) 2025/1892", "url": "https://eur-lex.europa.eu/eli/dir/2025/1892/oj/eng", "date": "2025-09-26", "kind": "现行法规"}]}
+      ],
+      "fx": {"pair": "EUR/CNY", "rate": 7.2255, "display": "1 欧元 = 7.2255 人民币", "date": "2026-12-04", "source": {"name": "中国外汇交易中心人民币汇率中间价", "url": "https://www.chinamoney.com.cn/chinese/bkccpr/", "date": "2026-12-04", "kind": "官方"}},
+      "tips": ["B2B 一般报 FOB 或 CIF，进口清关由买方负责；DDP 要求卖家有欧盟税号、做进口方。", "小单走 B2C 的，问清 IOSS 编号由谁出，3 欧元关税和 2 欧元处理费由谁交。"],
+      "zhihu": [
+        {"title": "欧盟GPSR合规标签如何制作？", "url": "https://www.zhihu.com/question/670081687/answer/24475707901", "why": "GPSR 欧盟负责人和标签", "account": "机构号", "status": "未登录核对"},
+        {"title": "DDP条款下是以谁的名义清关？如果货代没有使用收货人名义清关也没有使用发货人名义清关是否违法？", "url": "https://www.zhihu.com/question/428835802/answer/1573312323", "why": "DDP 下清关主体和进口增值税抵扣", "account": "未知", "status": "未登录核对"}
+      ],
+      "unverified": ["TARIC 官方页面上的 6109 税率", "陶瓷餐厨具「其他所有公司」反倾销税率", "2 欧元处理费适用的货物范围"]
+    },
+    {
+      "id": "UK",
+      "country": "United Kingdom",
+      "nameZh": "英国",
+      "region": "欧洲",
+      "asOf": "2026-12-04",
+      "summary": "服装关税 12%、增值税 20%；135 英镑以下免关税最迟 2028-10 取消；CE 标志继续认。",
+      "facts": [
+        {"topic": "关税", "label": "第三国关税（举例）", "value": "棉针织 T 恤 6109.10.00.10：12%", "note": "没看到对中国的普遍附加税；贸易救济局的个别反倾销措施未核实。", "sources": [{"name": "英国贸易关税查询", "url": "https://www.trade-tariff.service.gov.uk/api/v2/commodities/6109100010", "date": "2026-12-04", "kind": "官方"}]},
+        {"topic": "增值税", "label": "增值税", "value": "20%", "note": "", "sources": [{"name": "英国贸易关税查询", "url": "https://www.trade-tariff.service.gov.uk/api/v2/commodities/6109100010", "date": "2026-12-04", "kind": "官方"}]},
+        {"topic": "小额包裹", "label": "135 英镑以下免关税", "value": "最迟 2028-10 取消", "note": "比原定 2029-03 提前；增值税目前在销售环节由卖家或平台代收。", "sources": [{"name": "英国政府：加快低价值进口改革", "url": "https://www.gov.uk/government/news/government-backs-high-street-with-acceleration-of-cheap-import-reforms-and-crackdown-on-dodgy-online-sellers", "date": "2026-06-23", "kind": "官方"}]},
+        {"topic": "合规", "label": "CE / UKCA", "value": "大不列颠继续认可 CE 标志，UKCA 和 CE 二选一", "note": "北爱尔兰适用欧盟 GPSR。", "sources": [{"name": "英国政府：继续认可欧盟要求（含 CE 标志）", "url": "https://www.gov.uk/government/publications/continued-recognition-of-eu-requirements-including-ce-marking-for-placing-products-on-the-gb-market", "date": "2026-12-04", "dateType": "检索日", "kind": "官方"}]},
+        {"topic": "政策", "label": "《产品监管与计量法》", "value": "2025-07-21 生效", "note": "用来明确线上平台的产品安全责任。", "sources": [{"name": "Product Regulation and Metrology Act 2025", "url": "https://www.legislation.gov.uk/ukpga/2025/20", "date": "2025-07-21", "kind": "现行法规"}]}
+      ],
+      "fx": {"pair": "GBP/CNY", "rate": 8.6661, "display": "1 英镑 = 8.6661 人民币", "date": "2026-12-04", "source": {"name": "中国外汇交易中心人民币汇率中间价", "url": "https://www.chinamoney.com.cn/chinese/bkccpr/", "date": "2026-12-04", "kind": "官方"}},
+      "tips": ["英国买家常要 DDP 送亚马逊仓，卖家就要有英国 VAT 号或 EORI 号并做进口方。", "135 英镑规则取消后，跨境小单报价要重算。"],
+      "zhihu": [
+        {"title": "什么是英国UKCA认证？", "url": "https://www.zhihu.com/question/505976652", "why": "UKCA 和 CE 的区别", "account": "未知（回答可能多为认证机构）", "status": "未登录核对"}
+      ],
+      "unverified": ["英国贸易救济局对华反倾销措施"]
+    },
+    {
+      "id": "CA",
+      "country": "Canada",
+      "nameZh": "加拿大",
+      "region": "北美",
+      "asOf": "2026-12-04",
+      "summary": "服装关税 18%，加 GST/HST；服装日用品没有对华附加税；中国货小包只有 20 加元免税。",
+      "facts": [
+        {"topic": "关税", "label": "MFN 税率（举例）", "value": "6109.10、6110.20、6110.30：18%", "note": "税则 T2026-2。中国不享受普惠制优惠。", "sources": [{"name": "加拿大边境服务局 2026 税则第 61 章", "url": "https://www.cbsa-asfc.gc.ca/trade-commerce/tariff-tarif/2026/html/02/ch61-eng.html", "date": "2026-09-16", "kind": "官方"}]},
+        {"topic": "对华附加", "label": "对华附加税", "value": "服装日用品没有；钢铝 25% 仍在；电动车改为配额内 6.1%", "note": "电动车 100% 附加税 2026-03-01 起改为每年 4.9 万辆配额。", "sources": [{"name": "加拿大全球事务部：与中国的市场准入安排", "url": "https://www.canada.ca/en/global-affairs/news/2026/03/canada-secures-renewed-market-access-with-china-to-boost-exports-and-strengthen-economic-collaboration.html", "date": "2026-03", "kind": "官方"}]},
+        {"topic": "增值税", "label": "GST / HST", "value": "GST 5%；HST 安大略 13%、新斯科舍 14%、新不伦瑞克 / 纽芬兰与拉布拉多 / 爱德华王子岛 15%", "note": "", "sources": [{"name": "加拿大税务局 GST/HST 计算器", "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-which-rate/calculator.html", "date": "2025-04", "kind": "可能过时"}]},
+        {"topic": "小额包裹", "label": "小额免税", "value": "中国货快件 / 邮件 20 加元以下免关税和税", "note": "40 / 150 加元的门槛只适用于美国、墨西哥原产货物。", "sources": [{"name": "加拿大边境服务局通告 CN20-18", "url": "https://cbsa-asfc.gc.ca/publications/cn-ad/cn20-18-eng.html", "date": "2020-07", "kind": "可能过时"}]},
+        {"topic": "合规", "label": "强迫劳动进口禁令", "value": "税则号 9897.00.00，2020-07-01 起", "note": "执法案例很少。", "sources": [{"name": "加拿大边境服务局备忘录 D9-1-6", "url": "https://www.cbsa-asfc.gc.ca/publications/dm-md/d9/d9-1-6-eng.html", "date": "2020-07", "kind": "可能过时"}]},
+        {"topic": "政策", "label": "CARM 商业放行新规", "value": "2026-06-12 起有 12 个月宽限期", "note": "做 DDP 的卖家需要 CBSA 企业号和 CARM 账户。", "sources": [{"name": "加拿大边境服务局通告 CN26-13", "url": "https://www.cbsa-asfc.gc.ca/publications/cn-ad/cn26-13-eng.html", "date": "2026-06-12", "kind": "官方"}]}
+      ],
+      "fx": {"pair": "CAD/CNY", "rate": 4.6815, "display": "1 加元 = 4.6815 人民币", "date": "2026-12-04", "source": {"name": "中国外汇交易中心人民币汇率中间价", "url": "https://www.chinamoney.com.cn/chinese/bkccpr/", "date": "2026-12-04", "kind": "官方"}},
+      "tips": ["有客户说「中国货经美国仓转一下就能享受 CUSMA」，这不成立。"],
+      "zhihu": [
+        {"title": "加拿大对中国电动汽车加征100%关税，中方对加拿大菜子油油渣饼豌豆加征100%关税，会带来哪些影响？", "url": "https://www.zhihu.com/question/14384944739", "why": "加拿大对华附加税的来龙去脉（政策评论，不是从业者经验）", "account": "未知", "status": "未登录核对"}
+      ],
+      "unverified": ["GST/HST 2025-04 之后的调整", "加拿大强迫劳动禁令 2024 年以后的执法情况"]
+    },
+    {
+      "id": "ZA",
+      "country": "South Africa",
+      "nameZh": "南非",
+      "region": "非洲",
+      "asOf": "2026-12-04",
+      "summary": "整体关税不高（平均 7.8%），但服装一般税率很高（45%，SADC 原产免税）；增值税 15%；小包增值税豁免已在事实上取消。",
+      "facts": [
+        {"topic": "关税", "label": "MFN 简单平均税率", "value": "7.8%", "note": "2026 年实施税率，60.3% 的税目零关税。", "sources": [{"name": "WTO 关税与贸易数据：南非", "url": "https://ttd.wto.org/en/profiles/south-africa", "date": "2026-12-04", "dateType": "检索日", "kind": "官方"}]},
+        {"topic": "关税", "label": "服装一般税率", "value": "45%（如棉针织 T 恤 6109.10）", "note": "2009 年修订把第 61、62 章部分服装的一般税率提到 45%，SADC 原产免税。现行税则里这一行没有逐条核对。", "sources": [{"name": "SARS 关税修订公告 R.975（2009）", "url": "https://www.sars.gov.za/lapd-lsec-ce-ta-2009-60-notice-r975-gg-32630-9-october-2009", "date": "2009-10-09", "kind": "可能过时"}]},
+        {"topic": "增值税", "label": "增值税", "value": "15%", "note": "2025 年预算原拟上调，后决定 2025-05-01 起维持 15%。", "sources": [{"name": "南非税务局：增值税", "url": "https://www.sars.gov.za/types-of-tax/value-added-tax/", "date": "2026-12-04", "dateType": "检索日", "kind": "官方"}]},
+        {"topic": "小额包裹", "label": "R500 以下低值货", "value": "2024-09-01 起加征 15% 增值税（临时措施）", "note": "原先按 20% 统一税代替关税、免增值税；2025 年税法修正草案拟正式取消增值税豁免。关税部分的新门槛未核实。", "sources": [{"name": "Baker McKenzie：南非低值进口增值税豁免结束", "url": "https://www.bakermckenzie.com/en/insight/publications/alerts/2025/09/south-africa-low-value-imports-vat-exemption-ends", "date": "2025-09", "kind": "可能过时"}]}
+      ],
+      "fx": {"pair": "CNY/ZAR", "rate": 2.5991, "display": "1 人民币 = 2.5991 南非兰特", "date": "2026-12-04", "source": {"name": "中国外汇交易中心人民币汇率中间价", "url": "https://www.chinamoney.com.cn/chinese/bkccpr/", "date": "2026-12-04", "kind": "官方"}},
+      "tips": ["主要港口：德班、开普敦、伊丽莎白港（Gqeberha）。", "津巴布韦、赞比亚、马拉维、博茨瓦纳等内陆国的货常在德班、鲸湾港、马普托卸货再走陆路，港口国和目的国不同是常态（规则 PORT-03 已加白名单）。", "南非买家说的 POP（proof of payment）只是付款凭证，不等于到账（规则 PAY-02）。"],
+      "zhihu": [
+        {"title": "与非洲客户做生意是一种怎样的体验？", "url": "https://www.zhihu.com/question/496370676", "why": "非洲客户付款习惯，两种声音都有", "account": "未知", "status": "未登录核对"},
+        {"title": "非洲外贸市场怎么样？", "url": "https://www.zhihu.com/question/583652309", "why": "非洲市场概况与风险", "account": "未知", "status": "未登录核对"}
+      ],
+      "unverified": ["服装现行一般税率是否仍为 45%", "低值货关税部分的新门槛"]
+    }
+  ],
+  "examples": [
+    {"label": "美国 · 中国产棉针织 T 恤（6109.10.00）", "country": "United States", "method": "sum", "parts": [{"label": "MFN", "rate": 16.5}, {"label": "301 List 4A", "rate": 7.5}, {"label": "301 强迫劳动", "rate": 12.5}], "total": 36.5, "note": "从价税相加，按完税价格计；不含 MPF / HMF 等港务费。"},
+    {"label": "美国 · 中国产化纤毛衫（6110.30.30）", "country": "United States", "method": "sum", "parts": [{"label": "MFN", "rate": 32}, {"label": "301 List 4A", "rate": 7.5}, {"label": "301 强迫劳动", "rate": 12.5}], "total": 52, "note": "同上。"},
+    {"label": "德国 · 棉针织 T 恤", "country": "Germany", "method": "compound", "parts": [{"label": "关税", "rate": 12}, {"label": "增值税", "rate": 19}], "total": 33.28, "note": "增值税按（CIF + 关税）计征，登记了增值税的 B2B 买家通常可以抵扣。"},
+    {"label": "英国 · 棉针织 T 恤", "country": "United Kingdom", "method": "compound", "parts": [{"label": "关税", "rate": 12}, {"label": "增值税", "rate": 20}], "total": 34.4, "note": "同上。"},
+    {"label": "加拿大安大略 · 棉针织 T 恤", "country": "Canada", "method": "compound", "parts": [{"label": "关税", "rate": 18}, {"label": "HST", "rate": 13}], "total": 33.34, "note": "同上。"}
+  ]
+}
