@@ -288,21 +288,6 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
     archivedMessage?.caseId,archivedMessage?.messageId,archivedMessage?.latest,archivedMessage?.omitted]);
 
   useEffect(()=>{
-    // Keep the current work in this tab. A refresh never replays a model request or an external write.
-    const completed = review?.details ? {...review, modelInput:undefined, draftPending:false,
-      modelDraftHits:undefined, modelDrafts:review.modelDraftHits===review.hits ? review.modelDrafts : undefined,
-      zhihuSearches:Object.fromEntries(Object.entries(review.zhihuSearches ?? {}).filter(([,result])=>result.status!=='loading'))} : null;
-    try {
-      sessionStorage.setItem(inboxChannelKey,activeChannel);
-      sessionStorage.setItem(workspace,JSON.stringify({inquiry,mailSource,intakeSource,activeChannel,
-        archiveTarget:archivedMessage && {caseId:archivedMessage.caseId,messageId:archivedMessage.messageId,
-          latest:archivedMessage.latest,omitted:archivedMessage.omitted},
-        review:completed,lang,version,draftEdits,draftBuffer,receipts}));
-    } catch { /* The current tab remains usable when storage is blocked or full. */ }
-  },[workspace,inquiry,mailSource,intakeSource,activeChannel,review,lang,version,draftEdits,draftBuffer,receipts,
-    archivedMessage?.caseId,archivedMessage?.messageId,archivedMessage?.latest,archivedMessage?.omitted]);
-
-  useEffect(()=>{
     if (!message) return;
     const timer = setTimeout(()=>setMessage(''),4500);
     return ()=>clearTimeout(timer);

@@ -187,7 +187,6 @@ function Overview({locale,record,inquiry,market,onOpenPolicy,onSelect,onFilter})
         <ReviewLabel locale={locale} review={item.messages.at(-1)?.review} /><Icon name="arrow" size={17} />
       </a>)}
     </section>
-    <Insights record={record} />
   </>;
 }
 
@@ -266,8 +265,7 @@ export default function WorkbenchPreview() {
       setCreateFrom(null);
       if (next!=='saved') setRegisterId(null);
       if (next==='inquiries') setInquiryOpened(true);
-      if (location.hash===reviewAnchor) openInsights();
-      else window.scrollTo(0,0);
+      window.scrollTo(0,0);
     }
     onHashChange();
     window.addEventListener('hashchange',onHashChange);
