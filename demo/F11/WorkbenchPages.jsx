@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {advanceOrder, appendMessage, beginOrder, confirmRiskReview, editOrderDetails, inquiryPrefill, levelLabels,
-  marketOptions, orderLabel, orderStages} from './workbench-state.js';
+  marketOptions, orderLabel, orderStages, followupStage, followupStages} from './workbench-state.js';
 
 export const formatTime = value=>new Intl.DateTimeFormat('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
 
@@ -12,13 +12,18 @@ export function ReviewLabel({review}) {
   return <span className={'wb-badge wb-'+(review?.level ?? 'neutral')}>{review ? levelLabels[review.level] : '待体检'}</span>;
 }
 
-function CaseList({items,selected,onSelect,orders = false}) {
-  return <nav className="wb-case-list" aria-label={orders ? '订单列表' : '已存询单列表'}>{[...items].reverse().map(item=>
+const stageTones = {'待体检':'yellow','待回复':'yellow','报价中':'info','已成交':'green','已完成':'neutral','已取消':'neutral'};
+const summaryFields = ['目的国','品类','数量','贸易术语','付款方式'];
+
+function CaseList({items,selected,onSelect,quotations}) {
+  return <nav className="wb-case-list" aria-label="已存询单列表">{[...items].reverse().map(item=>{
+    const stage = followupStage(item,quotations);
+    return (
     <button type="button" key={item.id} aria-current={item.id===selected ? 'true' : undefined} onClick={()=>onSelect(item.id)}>
       <strong>{item.title}</strong><span className="wb-case-list-meta"><span>{item.market}{item.sample && ' · 示例'}</span>
-        {orders ? <span className="wb-badge wb-neutral">{orderLabel(item.order.events.at(-1).state)}</span>
-          : <ReviewLabel review={item.messages.at(-1)?.review} />}</span>
-    </button>)}</nav>;
+        <span className={'wb-badge wb-'+stageTones[stage]}>{stage}</span></span>
+    </button>);
+  })}</nav>;
 }
 
 function OrderPanel({inquiry,change,initialRegistering,onCancelRegistration}) {
@@ -59,7 +64,7 @@ function OrderPanel({inquiry,change,initialRegistering,onCancelRegistration}) {
     </dl>}
       {state!=='已取消' && <ol className="wb-order-progress" aria-label="订单进度">{orderStages.map(({state:stepState,label},position)=><li key={stepState}
         aria-current={position===index ? 'step' : undefined} data-done={position<index}><span aria-hidden="true" />{label}</li>)}</ol>}
-      {next && <div className="wb-order-next"><button type="button" className="wb-primary" disabled={saving}
+      {next && <div className="wb-order-next"><button type="button" className="wb-primary" data-next-order disabled={saving}
         onClick={()=>save(item=>advanceOrder(item,state,next.state))}>{step.action}</button>
         <button type="button" className="wb-secondary" disabled={saving} onClick={()=>setRegistering(true)}>修改订单信息</button></div>}
       <details className="wb-order-history"><summary>查看跟进记录（{order.events.length}）</summary>
@@ -132,29 +137,51 @@ export function NewInquiryDialog({intake,create,onClose,suggestion,cases,append}
   </dialog>;
 }
 
-function InquiryDetail({inquiry,change,loadMessage,split,onOrder}) {
+function InquiryDetail({inquiry,stage,change,loadMessage,openDraft,split,onOrder,onQuote}) {
   const [messageId,setMessageId] = useState();
+  const [showHistory,setShowHistory] = useState(false);
   const [text,setText] = useState('');
   const [adding,setAdding] = useState(false);
-  const selected = inquiry.messages.find(item=>item.id===messageId) ?? inquiry.messages.at(-1);
+  const latest = inquiry.messages.at(-1);
+  const selected = inquiry.messages.find(item=>item.id===messageId) ?? latest;
+  const firstVisible = showHistory ? 0 : Math.max(0,inquiry.messages.length-3);
   const previous = selected && inquiry.messages[inquiry.messages.indexOf(selected)-1];
   const changed = selected?.review && previous?.review
     ? Object.entries(selected.review.fields).filter(([key,value])=>previous.review.fields[key] && previous.review.fields[key]!==value) : [];
-  return <section className="wb-panel wb-case" aria-labelledby="case-heading">
+  const nextStep = {
+    '待体检': latest ? '体检最新来信并核对交易条件。' : '添加买家来信后即可开始体检。',
+    '待回复':'核对回复草稿，再由业务员决定如何回复。',
+    '报价中':'进入报价成交查看已存报价或试算下一版。',
+    '已成交':'按实际履约情况更新订单进度。',
+    '已完成':'订单流程已完成，可以查看跟进记录。',
+    '已取消':'订单已取消，可以查看跟进记录。',
+  }[stage];
+  return <><section className="wb-action-banner" aria-label="阶段与下一步建议">
+    <div><span className={'wb-badge wb-'+stageTones[stage]}>{stage}</span><p>{nextStep}</p></div>
+    {stage==='待体检' && <button type="button" className="wb-primary"
+      onClick={()=>latest ? loadMessage(inquiry,latest.id) : setAdding(true)}>{latest ? '去体检' : '添加买家消息'}</button>}
+    {stage==='待回复' && <button type="button" className="wb-primary" onClick={()=>openDraft(inquiry,latest.id)}>去处理回复草稿</button>}
+    {stage==='报价中' && <a className="wb-primary" href="#quotes" onClick={onQuote}>进入报价成交</a>}
+    {stage==='已成交' && <button type="button" className="wb-primary" onClick={()=>onOrder(inquiry,true)}>推进下一订单节点</button>}
+  </section><section className="wb-panel wb-case" aria-labelledby="case-heading">
     <div className="wb-case-title"><div><h2 id="case-heading">{inquiry.title}</h2>
       <p>{inquiry.market} · {inquiry.messages.length} 条消息 · {inquiry.sample ? '示例询单' : inquiry.id}</p></div>
-      <button type="button" className="wb-secondary" onClick={()=>onOrder(inquiry)}>{inquiry.order ? '查看订单' : '登记订单'}</button></div>
+      <button type="button" className="wb-secondary" onClick={()=>onOrder(inquiry,false)}>{inquiry.order ? '查看订单进度' : '买家已确认，登记订单'}</button></div>
     <div className="wb-form-body">
       {selected && <>
-          <div className="wb-versions" aria-label="消息版本">{inquiry.messages.map((item,index)=><button type="button" key={item.id}
-            aria-pressed={item.id===selected.id} onClick={()=>setMessageId(item.id)}>{item.title} {index+1}<time>{formatTime(item.at)}</time></button>)}</div>
-          <div className="wb-term"><div className="wb-message-status"><ReviewLabel review={selected.review} />
-            {selected.review?.fields.付款方式 && <strong>{selected.review.fields.付款方式}</strong>}</div>
+          {inquiry.messages.length>3 && <button className="wb-secondary" type="button" onClick={()=>setShowHistory(!showHistory)}>
+            {showHistory ? '收起历史消息' : `查看更早的 ${inquiry.messages.length-3} 条消息`}</button>}
+          <div className="wb-versions" aria-label="消息版本">{inquiry.messages.slice(firstVisible).map((item,index)=><button type="button" key={item.id}
+            aria-pressed={item.id===selected.id} onClick={()=>setMessageId(item.id)}>第 {firstVisible+index+1} 轮<time>{formatTime(item.at)}</time></button>)}</div>
+          <div className="wb-term"><dl className="wb-inquiry-fields">{summaryFields.map(field=><div key={field}>
+            <dt>{field}</dt><dd>{selected.review?.fields[field] || '待确认'}</dd>
+          </div>)}<div><dt>风险等级</dt><dd><ReviewLabel review={selected.review} /></dd></div></dl>
+            <MessageExcerpt key={selected.id} text={selected.text} />
+            <details className="wb-case-more"><summary>查看本轮核对详情</summary>
             {selected.review?.hits[0]?.reason && <p className="wb-message-reason">{selected.review.hits[0].reason}</p>}
             {selected.review?.unverifiedFields?.length>0 && <p className="wb-message-reason">仍需核对{selected.review.unverifiedFields.join('、')}</p>}
             {selected.review?.extractionSource==='rule' && <p className="wb-message-reason">本轮使用规则提取，请按原文核对。</p>}
             {selected.review?.checkedAt && <p className="wb-message-reason">人工核对 · {formatTime(selected.review.checkedAt)}</p>}
-            <span className="wb-message-text">{selected.text}</span>
             {selected.review?.hits.some(hit=>hit.evidence?.length) && <details className="wb-case-more">
               <summary>查看本轮知乎依据</summary>
               {selected.review.hits.filter(hit=>hit.evidence?.length).map(hit=><p key={hit.id} className="wb-message-reason">
@@ -166,8 +193,9 @@ function InquiryDetail({inquiry,change,loadMessage,split,onOrder}) {
             {changed.length>0 && <dl className="wb-field-changes">{changed.map(([key,value])=><div key={key}>
               <dt>{key}</dt><dd>{previous.review.fields[key]} <span aria-label="变更为">→</span> {value}</dd>
             </div>)}</dl>}
+            </details>
           </div>
-          <div className="wb-flow-actions"><button type="button" className="wb-primary" onClick={()=>loadMessage(inquiry,selected.id)}>{selected.review ? '重新体检这条消息' : '体检这条消息'}</button>
+          <div className="wb-flow-actions"><button type="button" className="wb-secondary" onClick={()=>loadMessage(inquiry,selected.id)}>{selected.review ? '重新体检这条消息' : '体检这条消息'}</button>
             {!inquiry.sample && selected===inquiry.messages.at(-1) && selected.review?.level==='red' && !selected.review.checkedAt &&
               <button type="button" className="wb-secondary" onClick={()=>change(item=>confirmRiskReview(item,selected.id,selected.review))}>标记已核对</button>}
             {!inquiry.sample && inquiry.messages.length>1 && <details className="wb-case-more"><summary>更多操作</summary>
@@ -184,80 +212,86 @@ function InquiryDetail({inquiry,change,loadMessage,split,onOrder}) {
             <button type="button" className="wb-secondary" onClick={()=>setAdding(false)}>取消</button></div>
         </form> : <button type="button" className="wb-secondary" onClick={()=>setAdding(true)}>{selected ? '添加买家回复' : '添加第一条消息'}</button>)}
     </div>
-  </section>;
+  </section></>;
 }
 
-export function InquiryPage({inquiry,record,onSelect,onNew,change,loadMessage,split,onOrder}) {
+function MessageExcerpt({text}) {
+  const paragraph = useRef(null);
+  const [overflow,setOverflow] = useState(false);
+  const [expanded,setExpanded] = useState(false);
+  useEffect(()=>{
+    if (expanded) return;
+    const element = paragraph.current;
+    const measure = ()=>setOverflow(element.scrollHeight>element.clientHeight+1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return ()=>observer.disconnect();
+  },[expanded,text]);
+  return <><p ref={paragraph} className="wb-message-text" data-expanded={expanded}>{text}</p>
+    {overflow && <button type="button" className="wb-link" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+      {expanded ? '收起全文' : '展开全文'}
+    </button>}</>;
+}
+
+export function FollowupPage({inquiry,record,onSelect,onNew,change,loadMessage,openDraft,split,onOrder,
+  registerId,onRegister,changeOrder,filter,setFilter}) {
+  const quotations = record.quotations ?? [];
+  const items = record.cases.filter(item=>filter==='全部' || followupStage(item,quotations)===filter);
+  const visible = items.find(item=>item.id===inquiry.id) ?? items.at(-1);
+  const orderRef = useRef(null);
+  useEffect(()=>{
+    if (visible && visible.id!==inquiry.id) onSelect(visible.id);
+  },[visible?.id,inquiry.id,onSelect]);
+  useEffect(()=>{
+    if (registerId && visible?.id===registerId) orderRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
+  },[registerId,visible?.id]);
   return <>
-    <Heading title="已存询单" description="查看买家来信、补充消息和每轮体检。">
+    <Heading title="询盘跟进" description="选择询单，查看最新来信、报价和成交后的订单进度。">
       <div className="wb-flow-row"><button type="button" className="wb-secondary" onClick={onNew}>手动新建</button>
-        <a className="wb-secondary" href="#quotes">试算关联报价</a>
         <a className="wb-primary" href="#inquiries">处理新询盘</a></div>
     </Heading>
-    <div className="wb-record-layout"><CaseList items={record.cases} selected={inquiry.id} onSelect={onSelect} />
-      <InquiryDetail key={inquiry.id} {...{inquiry,change,loadMessage,split,onOrder}} />
+    <div className="wb-followup-filters" role="group" aria-label="跟进阶段">
+      {['全部',...followupStages].map(stage=><button type="button" className="wb-secondary" key={stage}
+        aria-pressed={filter===stage} onClick={()=>{setFilter(stage);onRegister(null);}}>{stage}
+        <span>{record.cases.filter(item=>stage==='全部' || followupStage(item,quotations)===stage).length}</span></button>)}
     </div>
+    {visible ? <div className="wb-record-layout"><CaseList items={items} selected={visible.id} quotations={quotations} onSelect={id=>{onRegister(null);onSelect(id);}} />
+      <div className="wb-followup-detail">
+        <InquiryDetail key={visible.id} inquiry={visible} stage={followupStage(visible,quotations)}
+          change={fn=>change(visible.id,fn)} loadMessage={loadMessage} openDraft={openDraft} onQuote={()=>onSelect(visible.id)}
+          split={id=>split(id,visible.id)} onOrder={(item,focusNext)=>{
+            if (!item.order) return onOrder(item);
+            orderRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
+            if (focusNext) orderRef.current?.querySelector('[data-next-order]')?.focus({preventScroll:true});
+          }} />
+        <section className="wb-panel"><div className="wb-panel-head"><h2>报价记录</h2><a className="wb-link" href="#quotes" onClick={()=>onSelect(visible.id)}>进入报价成交 →</a></div>
+          <div className="wb-form-body">{quotations.filter(row=>row.caseId===visible.id).length ?
+            quotations.filter(row=>row.caseId===visible.id).map(row=><p key={row.reference.quote_id}>
+              <a className="wb-link" href="#quotes" onClick={()=>onSelect(visible.id)}>{row.reference.quote_id} · {row.reference.currency} {row.reference.total}</a>
+              <span className="wb-muted"> · {row.reference.confirmed_by} · {formatTime(row.reference.confirmed_at)}</span>
+            </p>) : <p className="wb-muted">尚无已保存的报价。需要时进入报价页试算。</p>}</div>
+        </section>
+        {(visible.order || registerId===visible.id) && <div ref={orderRef} className="wb-order-section">
+          <OrderPanel key={visible.id+Boolean(visible.order)} inquiry={visible} change={fn=>changeOrder(visible.id,fn)}
+            initialRegistering={!visible.order} onCancelRegistration={()=>onRegister(null)} />
+        </div>}
+      </div>
+    </div> : <section className="wb-panel wb-form-body"><p>该阶段暂无询单。</p>
+      <button className="wb-secondary" onClick={()=>setFilter('全部')}>查看全部询单</button></section>}
   </>;
 }
 
-export function OrdersPage({record,inquiry,registerId,onRegister,onSelect,change}) {
-  const [choosing,setChoosing] = useState(false);
-  const orders = record.cases.filter(item=>item.order);
-  const available = record.cases.filter(item=>!item.order);
-  const current = record.cases.find(item=>item.id===registerId) ?? (inquiry.order ? inquiry : orders.at(-1));
-  function selectOrder(id) {onRegister(null);onSelect(id);}
-  return <>
-    <Heading title="订单跟进" description="买家确认采购后登记，按实际进度更新备货和发货。">
-      {available.length>0 && !registerId && <button type="button" className="wb-primary" aria-expanded={choosing}
-        onClick={()=>setChoosing(!choosing)}>{choosing ? '收起' : '登记订单'}</button>}
-    </Heading>
-    {choosing && !registerId && <div className="wb-panel wb-form wb-form-body wb-order-picker">
-      <label>选择已确认采购的询单<select value="" onChange={event=>{onRegister(event.target.value);setChoosing(false);}}>
-        <option value="" disabled>请选择询单</option>{available.map(item=><option key={item.id} value={item.id}>
-          {item.title}{item.sample ? '（示例）' : ''}</option>)}
-      </select></label>
-    </div>}
-    {current ? <div className={orders.length ? 'wb-record-layout' : ''}>
-      {orders.length>0 && <CaseList items={orders} selected={current.id} onSelect={selectOrder} orders />}
-      <OrderPanel key={current.id} inquiry={current} change={fn=>change(current.id,fn)} initialRegistering={!current.order}
-        onCancelRegistration={()=>onRegister(null)} />
-    </div> : <section className="wb-panel wb-empty-orders"><h2>还没有登记订单</h2>
-      <p>选一张买家已确认采购的询单，就可以开始跟进。</p><a className="wb-secondary" href="#saved">查看已存询单</a>
-    </section>}
-  </>;
-}
-
-export function Insights({record,onSelect}) {
+export function Insights({record}) {
   const list = record.cases.filter(item=>!item.sample);
   const [draftCase,setDraftCase] = useState('');
   const [draft,setDraft] = useState('');
   const [copyState,setCopyState] = useState('');
   const reviewed = list.filter(item=>item.messages.at(-1)?.review);
-  const stages = [['业务询单',list.length],['已体检',reviewed.length],['已登记订单',list.filter(item=>item.order).length],
-    ['订单已完成',list.filter(item=>item.order?.events.at(-1).state==='已完成').length]];
-  const levels = [['red','优先核实'],['yellow','补充核实'],['green','未发现风险信号']];
-  return <section className="wb-overview-review" id="overview-review" aria-labelledby="overview-review-heading">
-    <div className="wb-section-title"><h2 id="overview-review-heading">复盘记录</h2></div>
-    <div className="wb-columns wb-form-columns">
-      <section className="wb-panel"><div className="wb-panel-head"><h3>业务进度</h3></div>
-        <div className="wb-form-body wb-funnel">{stages.map(([label,count])=><div key={label}><span>{label}</span>
-          <meter min="0" max={Math.max(1,list.length)} value={count} aria-label={label}>{count}</meter><strong>{count}</strong></div>)}</div>
-      </section>
-      <section className="wb-panel"><div className="wb-panel-head"><h3>最新一轮体检</h3></div><dl className="wb-form-body wb-risk-counts">
-        {levels.map(([level,label])=><div key={level}><dt><span className={'wb-badge wb-'+level}>{label}</span></dt>
-          <dd>{reviewed.filter(item=>item.messages.at(-1).review.level===level).length}</dd></div>)}
-        <div><dt>待体检</dt><dd>{list.length-reviewed.length}</dd></div>
-      </dl></section>
-    </div>
-    <details className="wb-panel wb-flow-panel wb-review-fold"><summary>询单回顾</summary>
-      {list.length ? list.map(item=><a key={item.id} className="wb-recent-row" href="#saved" onClick={()=>onSelect(item.id)}>
-        <span className="wb-task-text"><strong>{item.title}</strong><small>{item.id} · {item.market}</small></span>
-        <div className="wb-flow-row"><ReviewLabel review={item.messages.at(-1)?.review} />
-          {item.order && <span className="wb-badge wb-neutral">{orderLabel(item.order.events.at(-1).state)}</span>}</div>
-      </a>) : <p className="wb-form-body wb-muted">保存第一张业务询单后，这里会显示处理进度。</p>}
-    </details>
-    {reviewed.length>0 && <section className="wb-panel wb-form wb-flow-panel">
-      <div className="wb-panel-head"><h3>知乎复盘草稿</h3></div><div className="wb-form-body">
+  return <details className="wb-overview-review wb-panel" id="overview-review">
+    <summary>知乎复盘草稿</summary>
+    {reviewed.length>0 ? <section className="wb-form">
+      <div className="wb-form-body">
         <label>已体检询单<select value={draftCase} onChange={event=>{
           setDraftCase(event.target.value);
           setDraft('');
@@ -277,6 +311,6 @@ export function Insights({record,onSelect}) {
             catch {setCopyState('浏览器无法访问剪贴板，可选中文字手动复制。');}
           }}>复制草稿</button>{copyState && <p className="wb-muted" role="status">{copyState}</p>}</>}
       </div>
-    </section>}
-  </section>;
+    </section> : <p className="wb-form-body wb-muted">保存询单体检后，可在这里生成复盘草稿。</p>}
+  </details>;
 }

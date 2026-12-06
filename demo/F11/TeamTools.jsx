@@ -109,57 +109,146 @@ function Tracking({draft}) {
   </Panel>;
 }
 
-function Attribution({records,commit}) {
-  const {run,busy,error} = useTool('promotion');
-  const [result,setResult] = useState(null);
-  const [saved,setSaved] = useState(false);
-  const [entries,setEntries] = useState([]);
-  return <Panel title="线索来源核对">
-    <p className="wb-muted">使用已登记稿件核对专属链接、二维码来源码或优惠码。</p>
-    <form className="wb-tool-stack" onSubmit={event=>{
-      event.preventDefault();
-      const values = Object.fromEntries(new FormData(event.currentTarget));
-      const entries = records.slice(-100).map(({id,channel})=>({id,channel}));
-      const data = values.id ? {action:'manual',id:values.id,entries} : {action:'attribute',message:values.message,landing:values.landing,entries};
-      setResult(null);setSaved(false);
-      run(data,response=>{setResult(response);setEntries(records);});
-    }}>
-      <label>买家消息或来源码<textarea name="message" rows={2} maxLength={5000} /></label>
-      <label>实际落地页链接<input name="landing" type="url" maxLength={2000} /></label>
-      <label>人工归因<select name="id" defaultValue=""><option value="">按来源码核对</option>
-        {records.map(row=><option key={row.id} value={row.id}>{row.topic}</option>)}</select></label>
-      <button className="wb-secondary" disabled={busy}>核对来源</button>
-    </form>
-    <ToolError>{error}</ToolError>
-    {result && <div className="wb-tool-stack">
-      <p role="status"><strong>{entries.find(row=>row.id===result.source)?.topic ?? '未归因'}</strong> · {result.reason}</p>
-      <button className="wb-secondary" disabled={saved || busy} onClick={async()=>{
-        setSaved(true);
-        const lead = {id:newId('LEAD-'),source:result.source,method:result.method,at:new Date().toISOString()};
-        if (!await commit(record=>({...record,leads:[...(record.leads ?? []),lead]}),'线索来源已保存。')) setSaved(false);
-      }}>{saved ? '已保存线索' : '保存线索'}</button>
-    </div>}
+const imageTypes = ['image/jpeg','image/png','image/webp'];
+const imageLimit = 10 * 1024 * 1024;
+
+async function validateImage(file) {
+  if (!imageTypes.includes(file.type)) return '请选择 JPG、PNG 或 WebP 图片。';
+  if (file.size>imageLimit) return '文件超过单张 10 MB 上限。';
+  const bytes = new Uint8Array(await file.slice(0,12).arrayBuffer());
+  const marker = String.fromCharCode(...bytes);
+  const valid = file.type==='image/jpeg' ? marker.startsWith('\xff\xd8\xff')
+    : file.type==='image/png' ? marker.startsWith('\x89PNG\r\n\x1a\n')
+    : marker.startsWith('RIFF') && marker.slice(8)==='WEBP';
+  if (!valid) return '文件内容与图片格式不符。';
+  try {
+    const image = await createImageBitmap(file);
+    image.close();
+  } catch {
+    return '图片无法读取，请重新导出后上传。';
+  }
+}
+
+function DraftImage({file,download = false}) {
+  const [url,setUrl] = useState('');
+  useEffect(()=>{
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+    return ()=>URL.revokeObjectURL(objectUrl);
+  },[file]);
+  return url && (download ? <a className="wb-link" href={url} download={file.name}>下载</a>
+    : <img src={url} alt={file.name} />);
+}
+
+function ImageAssets({images,onChange,disabled,onUploadState}) {
+  const [problem,setProblem] = useState('');
+  const [dragging,setDragging] = useState(false);
+  const uploading = useRef(false);
+  async function upload(files,replaceId) {
+    if (disabled || uploading.current || !files.length) return;
+    uploading.current = true;
+    onUploadState(true);
+    setProblem('');
+    try {
+      const accepted = [];
+      const errors = [];
+      for (const file of files) {
+        const error = await validateImage(file);
+        if (error) errors.push(file.name+'：'+error);
+        else accepted.push({id:replaceId ?? newId('IMG-'),file});
+      }
+      if (accepted.length) onChange(replaceId ? images.map(row=>row.id===replaceId ? accepted[0] : row) : [...images,...accepted]);
+      setProblem(errors.join('\n'));
+    } catch {
+      setProblem('无法读取所选文件，请重试。');
+    } finally {
+      uploading.current = false;
+      onUploadState(false);
+    }
+  }
+  function choose(event,replaceId) {
+    const files = [...event.target.files];
+    event.target.value = '';
+    upload(files,replaceId);
+  }
+  function move(index,offset) {
+    const next = [...images];
+    [next[index],next[index+offset]] = [next[index+offset],next[index]];
+    onChange(next);
+  }
+  return <Panel title="图片素材">
+    <p className="wb-muted">支持 JPG、PNG、WebP，单张最大 10 MB。点击「保存草稿」后，图片及排序保存在当前浏览器。</p>
+    <label className="wb-image-drop" data-dragging={dragging} data-disabled={disabled}
+      onDragOver={event=>{event.preventDefault();event.dataTransfer.dropEffect=disabled ? 'none' : 'copy';if (!disabled) setDragging(true);}}
+      onDragLeave={event=>{if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false);}}
+      onDrop={event=>{event.preventDefault();setDragging(false);upload([...event.dataTransfer.files]);}}>
+      <input className="wb-file-input" type="file" accept={imageTypes.join(',')} multiple disabled={disabled} onChange={choose} />
+      点击选择或拖拽图片到这里
+    </label>
+    <ToolError>{problem}</ToolError>
+    <ol className="wb-image-assets">{images.map(({id,file},index)=><li key={id} className="wb-image-row">
+      <DraftImage key={file.name+file.lastModified+file.size} file={file} />
+      <div className="wb-tool-stack"><strong>{file.name}</strong><div className="wb-flow-row">
+        <button type="button" className="wb-secondary" disabled={disabled || index===0} onClick={()=>move(index,-1)}>上移</button>
+        <button type="button" className="wb-secondary" disabled={disabled || index===images.length-1} onClick={()=>move(index,1)}>下移</button>
+        <label className="wb-secondary wb-image-replace"><input className="wb-file-input" type="file" accept={imageTypes.join(',')}
+          disabled={disabled} onChange={event=>choose(event,id)} />替换</label>
+        <button type="button" className="wb-secondary" disabled={disabled} onClick={()=>{
+          if (window.confirm(`删除「${file.name}」？它会从预览移除，保存后该草稿将移除这张图片。`)) onChange(images.filter(row=>row.id!==id));
+        }}>删除</button>
+        <DraftImage file={file} download />
+      </div></div>
+    </li>)}</ol>
   </Panel>;
 }
 
-export function PromotionPage({record,commit}) {
+function PromotionPreview({draft,channels}) {
+  const [channel,setChannel] = useState(draft.channel);
+  const images = draft.images ?? [];
+  return <Panel title="分渠道图文预览">
+    <div className="wb-flow-row wb-library-tabs" role="group" aria-label="预览渠道">
+      {Object.entries(channels).map(([key,name])=><button key={key} className="wb-secondary" type="button"
+        aria-pressed={channel===key} onClick={()=>setChannel(key)}>{key==='zhihu' ? '知乎' : name}</button>)}
+    </div>
+    <p className="wb-muted">仅为排版模拟。公开前请检查文案和图片中的联系方式、客户资料、内部价格等敏感信息。</p>
+    <article className="wb-channel-preview" data-channel={channel} aria-label={channels[channel]+'排版模拟'}>
+      {channel!=='copy_only' && images.length>0 && <div className="wb-channel-images">
+        {images.map(({id,file})=><DraftImage key={id} file={file} />)}
+      </div>}
+      <div className="wb-channel-copy">
+        {channel==='zhihu' && draft.topic && <h3>{draft.topic}</h3>}
+        <p>{draft.body || '编辑文案后在此预览。'}</p>
+        {draft.tags && <small>{draft.tags}</small>}
+      </div>
+    </article>
+  </Panel>;
+}
+
+export function PromotionPage({record,commit,market}) {
   const options = useOptions('promotion');
   const {run,busy,error} = useTool('promotion');
-  const [draft,setDraft] = useState(emptyPromotion);
+  const [draft,setDraft] = useState(()=>record.content?.findLast(row=>!row.receipt) ?? emptyPromotion());
+  useEffect(()=>{
+    const region = options?.markets.find(item=>item.name===market);
+    if (region && !record.content?.some(row=>row.id===draft.id)) {setDraft(current=>({...current,country:region.id}));setChecked(null);setBrief(null);}
+  },[market,options]);
   const [brief,setBrief] = useState(null);
   const [checked,setChecked] = useState(null);
   const [url,setUrl] = useState('');
   const [saving,setSaving] = useState(false);
+  const [uploading,setUploading] = useState(false);
   const records = record.content ?? [];
-  const posts = records.filter(row=>row.receipt);
   const archived = records.find(row=>row.id===draft.id)?.receipt;
+  const disabled = busy || saving || uploading;
+  const {id,topic,country,channel,language,body,tags} = draft;
+  const toolDraft = {id,topic,country,channel,language,body,tags};
   function edit(next) { setDraft(next);setChecked(null);setBrief(null); }
   function change(event) { edit({...draft,[event.target.name]:event.target.value}); }
   async function save(receipt = null) {
-    if (saving || archived) return;
+    if (saving || uploading || archived) return;
     setSaving(true);
     try {
-      await commit(previous=>{
+      return await commit(previous=>{
         const saved = previous.content ?? [];
         if (saved.find(row=>row.id===draft.id)?.receipt) throw new Error('该稿件已有发布登记，请另起一条。');
         return {...previous,content:[...saved.filter(row=>row.id!==draft.id),{...draft,receipt}]};
@@ -167,19 +256,21 @@ export function PromotionPage({record,commit}) {
     } finally { setSaving(false); }
   }
   return <>
-    <Heading title="宣传获客" description="起草渠道内容、核对数字与出处，并用专属来源码跟踪询盘。">
-      <button className="wb-secondary" disabled={busy || saving} onClick={()=>{edit(emptyPromotion());setUrl('');}}>新建稿件</button>
+    <Heading title="宣传获客" description="编辑文案、管理图片素材并预览各渠道排版。">
+      <button className="wb-secondary" disabled={disabled} onClick={()=>{const region=options?.markets.find(item=>item.name===market);
+        const next=emptyPromotion();edit(region ? {...next,country:region.id} : next);setUrl('');}}>新建稿件</button>
     </Heading>
     {options===null && <ToolError>无法读取渠道配置，请刷新页面重试。</ToolError>}
+    {options && !options.markets.some(item=>item.name===market) && <p className="wb-muted">当前市场“{market}”未收录在宣传资料中，请在稿件中明确选择适用市场。</p>}
     {!options ? (options===undefined && <p role="status">正在读取渠道配置…</p>) : <div className="wb-columns wb-tool-columns">
       <div className="wb-tool-stack">
-        <Panel title="文案工作台">
+        <Panel title="文案编辑与核验">
           <form className="wb-tool-stack" onSubmit={event=>{
             event.preventDefault();
             const action = event.nativeEvent.submitter?.value ?? 'check';
-            run({...draft,action},action==='brief' ? setBrief : setChecked);
+            run({...toolDraft,action},action==='brief' ? setBrief : setChecked);
           }}>
-            <fieldset className="wb-tool-stack" disabled={busy || saving || Boolean(archived)}>
+            <fieldset className="wb-tool-stack" disabled={disabled || Boolean(archived)}>
               <label>内容主题<input required name="topic" maxLength={160} value={draft.topic} onChange={change} placeholder="例如：给越南采购商介绍便携式工作灯" /></label>
               <div className="wb-two-fields">
                 <label>目的市场<select name="country" value={draft.country} onChange={change}>
@@ -211,25 +302,26 @@ export function PromotionPage({record,commit}) {
               <CopyButton label="复制核验后文案" value={checked.copy.text} />
               {draft.channel!=='copy_only' && <form className="wb-tool-stack" onSubmit={event=>{
                 event.preventDefault();
-                run({...draft,action:'record',url,digest:checked.card.digest},async receipt=>{await save(receipt);setChecked(null);});
+                run({...toolDraft,action:'record',url,digest:checked.card.digest},async receipt=>{if (await save(receipt)) setChecked(null);});
               }}>
                 <label>人工发布后的帖子链接<input type="url" required maxLength={500} value={url} onChange={event=>setUrl(event.target.value)} /></label>
-                <button className="wb-secondary" disabled={busy || saving}>登记帖子链接</button>
+                <button className="wb-secondary" disabled={disabled}>登记帖子链接</button>
               </form>}
             </>}
           </div>}
         </Panel>
+        <ImageAssets key={draft.id} images={draft.images ?? []} disabled={disabled || Boolean(archived)}
+          onChange={images=>setDraft(current=>({...current,images}))} onUploadState={setUploading} />
         <Panel title="本浏览器稿件">
           {records.length ? <ul className="wb-tool-stack">{[...records].reverse().map(row=><li key={row.id}>
-            <button className="wb-link" disabled={busy || saving} onClick={()=>{edit(row);setUrl('');}}>{row.topic}</button>
-            <span className="wb-muted"> · {options.channels[row.channel]} · {row.receipt ? '有外部链接' : '草稿'}
-              {row.receipt && ` · ${(record.leads ?? []).filter(lead=>lead.source===row.id).length} 条登记线索`}</span>
+            <button className="wb-link" disabled={disabled} onClick={()=>{edit(row);setUrl('');}}>{row.topic}</button>
+            <span className="wb-muted"> · {options.channels[row.channel]} · {row.receipt ? '有外部链接' : '草稿'}</span>
           </li>)}</ul> : <p className="wb-muted">保存的草稿和人工发布链接将在这里显示。</p>}
         </Panel>
       </div>
       <div className="wb-tool-stack">
+        <PromotionPreview key={draft.id+draft.channel} draft={draft} channels={options.channels} />
         <Tracking key={draft.id+draft.channel} draft={draft} />
-        <Attribution records={posts} commit={commit} />
         <p className="wb-muted">Instagram、TikTok 和知乎采用复制文案、在平台发布并登记链接的流程。</p>
       </div>
     </div>}
@@ -238,8 +330,49 @@ export function PromotionPage({record,commit}) {
 
 function quoteForm(inquiry) {
   const fields = inquiry && !inquiry.sample ? inquiry.messages.at(-1)?.review?.fields : null;
+  const knownMarket = inquiry && !inquiry.sample && inquiry.market!=='其他或待确认' ? inquiry.market : '';
   return {query:fields?.品类 ?? '', quantity:fields?.数量 ?? '',
-    destination:fields?.目的国 ?? '', port:'', incoterm:fields?.贸易术语 ?? 'FOB', currency:'USD'};
+    destination:fields?.目的国 || knownMarket, port:'', incoterm:fields?.贸易术语 ?? 'FOB', currency:'USD'};
+}
+
+function QuoteProductPicker({query,items,onChange}) {
+  const [expanded,setExpanded] = useState(false);
+  const input = useRef(null);
+  const term = query.trim().toLowerCase();
+  const exact = items.find(item=>[item.sku,item.name,item.name_en].some(value=>value.toLowerCase()===term));
+  const matches = expanded==='all' ? items : items.filter(item=>
+    [item.sku,item.name,item.name_en].some(value=>value.toLowerCase().includes(term)));
+  return <div className="wb-product-picker" onBlur={event=>{
+    if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false);
+  }} onKeyDown={event=>{
+    if (event.key==='Escape' && expanded) {event.preventDefault();input.current.focus();setExpanded(false);}
+  }}>
+    <label>商品款号或名称<input ref={input} name="query" required value={query} maxLength={180}
+      placeholder="搜索 SKU 或商品名称" onFocus={()=>setExpanded('filtered')}
+      onChange={event=>{onChange(event.target.value);setExpanded('filtered');}} /></label>
+    <button className="wb-secondary" type="button" aria-expanded={expanded==='all'} onClick={()=>setExpanded(expanded==='all' ? false : 'all')}>
+      {expanded==='all' ? '收起目录' : '全部商品'}
+    </button>
+    {expanded && <div className="wb-product-results" aria-label="匹配商品">
+      {matches.length ? matches.map(item=><button key={item.sku} type="button" aria-pressed={exact===item}
+        onClick={()=>{onChange(item.sku);input.current.focus();setExpanded(false);}}><strong>{item.name}</strong><small>{item.sku}</small></button>)
+        : <p className="wb-muted">没有匹配商品，可调整关键词或展开完整目录。</p>}
+    </div>}
+  </div>;
+}
+
+function QuoteProductDetails({item,options}) {
+  return <dl className="wb-product-details" aria-label="演示商品参数">
+    <div><dt>规格</dt><dd>{item.spec}</dd></div>
+    <div><dt>MOQ</dt><dd>{item.moq.toLocaleString()} 件</dd></div>
+    <div><dt>数量阶梯价</dt><dd>{item.tiers.length ? item.tiers.map(({quantity,price})=>
+      <span key={quantity}>{quantity.toLocaleString()} 件起 · {options.tierCurrency} {price}/件</span>)
+      : '当前演示汇率下暂无可展示价格'}</dd></div>
+    <div><dt>预计交期</dt><dd>{options.leadTime.map(([limit,days],index)=><span key={limit ?? 'last'}>
+      {limit ? `≤ ${limit.toLocaleString()} 件` : `> ${options.leadTime[index-1][0].toLocaleString()} 件`} · {days} 天
+    </span>)}</dd></div>
+    <div><dt>演示数据日期</dt><dd>{options.scenario}</dd></div>
+  </dl>;
 }
 
 export function QuotePage({record,inquiry,onSelect,commit}) {
@@ -256,6 +389,12 @@ export function QuotePage({record,inquiry,onSelect,commit}) {
   const quotes = record.quotations ?? [];
   const id = caseId ?? standalone;
   const saved = quotes.filter(row=>row.caseId===caseId);
+  const prefill = quoteForm(cases.find(row=>row.id===caseId));
+  const quoteFields = [['品类','query'],['数量','quantity'],['目的国','destination']];
+  const imported = quoteFields.filter(([,key])=>prefill[key]).map(([label,key])=>label+' '+prefill[key]);
+  const missing = [...quoteFields,['起运港','port']].filter(([,key])=>!String(form[key]).trim()).map(([label])=>label);
+  const selectedProduct = options?.items.find(item=>[item.sku,item.name,item.name_en].some(value=>
+    value.toLowerCase()===form.query.trim().toLowerCase()));
   function edit(next) { setForm(next);setPreview(null);setReceipt(null);setAcceptFx(false); }
   function change(event) { edit({...form,[event.target.name]:event.target.value}); }
   function calculate(event) {
@@ -280,6 +419,10 @@ export function QuotePage({record,inquiry,onSelect,commit}) {
   const result = preview?.result;
   return <>
     <Heading title="报价成交" description="用演示商品、数量阶梯、FOB 起运港和带日期的汇率试算报价。" />
+    {caseId && <div className="wb-quote-prefill" role="status">
+      <p>{imported.length ? <>已从 <strong>{caseId}</strong> 带入 {imported.join('、')}</> : <>已关联 <strong>{caseId}</strong>，请补充报价条件。</>}</p>
+      {missing.length>0 && <p>待补填：{missing.join('、')}{!form.port && '（起运港留空时使用演示默认港）'}</p>}
+    </div>}
     <p className="wb-tool-note">演示目录和参数仅用于试算。报价单带演示标识，请勿作为真实商务报价。</p>
     {options===null && <ToolError>无法读取演示商品目录，请刷新页面重试。</ToolError>}
     {!options ? (options===undefined && <p role="status">正在读取演示目录…</p>) : <div className="wb-columns wb-tool-columns">
@@ -296,9 +439,8 @@ export function QuotePage({record,inquiry,onSelect,commit}) {
                 <option value="">独立演示报价</option>
                 {cases.filter(row=>!row.sample).map(row=><option key={row.id} value={row.id}>{row.title} · {row.id}</option>)}
               </select></label>
-              <label>商品款号或名称<input required name="query" list="wb-quote-products" value={form.query} maxLength={180} onChange={change} />
-                <datalist id="wb-quote-products">{options.items.map(item=><option key={item.sku} value={item.sku}>{item.name}</option>)}</datalist>
-              </label>
+              <QuoteProductPicker key={id} query={form.query} items={options.items} onChange={query=>edit({...form,query})} />
+              {selectedProduct && <QuoteProductDetails item={selectedProduct} options={options} />}
               <div className="wb-two-fields">
                 <label>采购数量<input name="quantity" inputMode="numeric" type="number" min="1" max="10000000" step="1" value={form.quantity} onChange={change} /></label>
                 <label>报价币种<select name="currency" value={form.currency} onChange={change}>{options.currencies.map(value=><option key={value}>{value}</option>)}</select></label>

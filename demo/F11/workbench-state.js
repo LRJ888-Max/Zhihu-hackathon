@@ -10,6 +10,16 @@ export const orderStages = [
   {state:'已出运',label:'已发货',action:'确认订单完成'},
   {state:'已完成',label:'已完成'},
 ];
+export const followupStages = ['待体检','待回复','报价中','已成交','已完成','已取消'];
+export function followupStage(inquiry, quotations = []) {
+  const state = inquiry.order?.events.at(-1)?.state;
+  if (state==='已完成' || state==='已取消') return state;
+  if (inquiry.order) return '已成交';
+  if (!inquiry.messages.at(-1)?.review) return '待体检';
+  if (quotations.some(row=>row.caseId===inquiry.id)) return '报价中';
+  return '待回复';
+}
+
 export const marketOptions = ['南非','越南','墨西哥','其他或待确认'];
 export const levelLabels = {green:'未发现风险信号', yellow:'补充核实', red:'优先核实'};
 export const orderLabel = state=>orderStages.find(step=>step.state===state)?.label ?? state;

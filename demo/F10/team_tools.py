@@ -99,7 +99,24 @@ def quotation(data):
     if not params.get('demo') or not catalog.get('demo'):
         raise ValueError('公网演示只能使用演示参数和商品目录。')
     if action == 'options':
-        return {'items': [{key: item[key] for key in ('sku', 'name')} for item in catalog['items']],
+        items = []
+        currency = params['currency']
+        for item in catalog['items']:
+            sku = item['sku']
+            moq = quote.moq_of(item, params)
+            fixed_tiers = item.get('fob_tiers')
+            thresholds = ([row['min'] for row in fixed_tiers.get(currency, [])] if fixed_tiers
+                          else [quantity for quantity, _ in params['tier_discounts']])
+            tiers = []
+            if not fixed_tiers or thresholds:
+                for quantity in sorted({moq, *(value for value in thresholds if value > moq)}):
+                    result = quote.compute_quote('DEMO-CATALOG', sku, quantity, currency=currency,
+                                                 params=params, catalog=catalog, today=scenario)
+                    if result['unit_price'] is not None:
+                        tiers.append({'quantity': quantity, 'price': result['unit_price']})
+            items.append({'sku': sku, 'name': item['name'], 'name_en': item['name_en'],
+                          'spec': item['spec'], 'moq': moq, 'tiers': tiers})
+        return {'items': items, 'tierCurrency': currency, 'leadTime': params['lead_time'],
                 'currencies': params['currencies'], 'ports': params['ports'], 'scenario': scenario}
     if action not in ('preview', 'confirm'):
         raise ValueError('报价操作无效。')

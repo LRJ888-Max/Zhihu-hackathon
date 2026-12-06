@@ -45,6 +45,23 @@ class TeamToolsHTTP(unittest.TestCase):
         finally:
             client.close()
 
+    def test_quote_catalogue_uses_public_preview_prices(self):
+        path = '/mail-api/tools/quote'
+        status, options = self.http(path, {'action': 'options'})
+        self.assertEqual(status, 200)
+        self.assertNotIn('trade_price_cny', json.dumps(options))
+        self.assertEqual(options['tierCurrency'], 'USD')
+        self.assertTrue(options['leadTime'])
+        products = {row['sku']: row for row in options['items']}
+        for sku in ('DEMO-TH01', 'DEMO-LD04'):
+            product = products[sku]
+            self.assertTrue(product['spec'])
+            self.assertEqual(product['tiers'][0]['quantity'], product['moq'])
+            for tier in product['tiers']:
+                code, preview = self.http(path, {**QUOTE, 'query': sku, 'quantity': tier['quantity']})
+                self.assertEqual(code, 200)
+                self.assertEqual(preview['unit_price'], tier['price'])
+
     def test_quotes_recompute_before_confirm_and_expose_only_demo_output(self):
         path = '/mail-api/tools/quote'
         code, preview = self.http(path, QUOTE)

@@ -2,8 +2,22 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {advanceOrder, appendMessage, associateMessage, attachReview, beginOrder, bodyThrough, confirmRiskReview,
   createInquiry, detachMessage, editOrderDetails, identifyMessage, inquiryPrefill, matchInquiry,
-  marketCurrencies, orderLabel, referenceRates, reviewContext, searchKnowledge, updateReferenceRates} from './workbench-state.js';
+  marketCurrencies, orderLabel, referenceRates, reviewContext, searchKnowledge, updateReferenceRates, followupStage} from './workbench-state.js';
 import {grade} from '../F5/grade.js';
+
+test('跟进阶段优先展示新来信和实际订单状态，报价记录不掩盖待体检', ()=>{
+  const inquiry={id:'case-a',messages:[]};
+  const quotes=[{caseId:'case-a'}];
+  assert.equal(followupStage(inquiry,quotes),'待体检');
+  const reviewed={...inquiry,messages:[{review:{level:'green'}}]};
+  assert.equal(followupStage(reviewed),'待回复');
+  assert.equal(followupStage(reviewed,[{caseId:'case-b'}]),'待回复');
+  assert.equal(followupStage(reviewed,quotes),'报价中');
+  assert.equal(followupStage({...reviewed,messages:[...reviewed.messages,{text:'New terms'}]},quotes),'待体检');
+  for (const [state,expected] of [['待确认','已成交'],['生产中','已成交'],['已完成','已完成'],['已取消','已取消']]) {
+    assert.equal(followupStage({...reviewed,order:{events:[{state}]}},quotes),expected);
+  }
+});
 
 test('新建询单优先带入邮件主题，并使用识别的目的市场', ()=>{
   const review = {level:'green',fields:{目的国:'Spain',品类:'valve boxes'},hits:[]};

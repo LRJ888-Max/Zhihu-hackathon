@@ -199,9 +199,10 @@ function OrderField({name, detail, locale, t, highlight, value, ready}) {
   </div>;
 }
 
-export default function App({workspace = workspaceKey, sample, archive, intakeAction, intakeChanged, prefillRequest, onLocaleChange, embedded = false, restoreLegacy = false} = {}) {
+export default function App({workspace = workspaceKey, sample, archive, intakeAction, intakeChanged, prefillRequest, onLocaleChange, interfaceLocale, onRuleOpen, embedded = false, restoreLegacy = false} = {}) {
   const [savedWorkspace] = useState(()=>readWorkspace(workspace,restoreLegacy));
   const [locale, setLocale] = useState(readLocale);
+  useEffect(()=>{if (interfaceLocale) setLocale(interfaceLocale);},[interfaceLocale]);
   const t = interfaceCopy(locale);
   const [inquiry, setInquiry] = useState(savedWorkspace.inquiry ?? '');
   const [mailSource, setMailSource] = useState(savedWorkspace.mailSource ?? null);
@@ -234,6 +235,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
   const input = useRef(null);
   const inbox = useRef(null);
   const draftInput = useRef(null);
+  const draftFocusReview = useRef(null);
   const currentSource = useRef(mailSource);
   useLayoutEffect(()=>{currentSource.current = mailSource;},[mailSource]);
   const clearInboxSource = useCallback((provider, source)=>{
@@ -256,7 +258,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
     try { localStorage.setItem(localeKey,locale); } catch { /* The current tab can still change language. */ }
     onLocaleChange?.(locale);
     document.documentElement.lang = locale==='en' ? 'en' : 'zh-CN';
-    document.title = t.brand+' · '+t.title;
+    if (!embedded) document.title = t.brand+' · '+t.title;
   }, [locale, t.title, t.brand, onLocaleChange]);
 
   useEffect(()=>{
@@ -459,9 +461,17 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
         setMailSource(sample.source);
         setActiveChannel(sample.source.provider);
       }
-      analyzeText(sample.text,sample.source,sample.latest);
+      const id = analyzeText(sample.text,sample.source,sample.latest);
+      draftFocusReview.current = sample.focusDraft ? id : null;
     }
   },[sample]);
+
+  useEffect(()=>{
+    if (draftReady && reviewId && draftFocusReview.current===reviewId) {
+      draftFocusReview.current = null;
+      focusResult('reply-draft');
+    }
+  },[draftReady,reviewId]);
 
   useEffect(()=>{
     if (!prefillRequest || review || archivedMessage) return;
@@ -520,6 +530,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
     setValidation('');
     setMessage('');
     if (source || matchMedia('(width < 768px)').matches) focusResult('parsed-status');
+    return id;
   }
 
   function chooseMail(item) {
@@ -595,7 +606,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                 draft={draftReady ? draftText : null} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
             </div>
             <div className="desk-sidebar-footer">
-              <label className="desk-interface-language">
+              <label className="desk-interface-language" hidden={embedded}>
                 <span className="sr-only">{t.language}</span>
                 <select value={locale} onChange={event=>setLocale(event.target.value)} className="desk-button desk-select">
                   <option value="zh" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option>
@@ -743,6 +754,8 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                           <strong>{shownSignals[index]}</strong>
                           <span className="desk-risk-tag" data-level={hit.level}>{t[hit.level+'Tag']}</span>
                         </summary>
+                        {onRuleOpen && <button type="button" className="desk-button mt-2" onClick={()=>onRuleOpen(hit.id)}>
+                          {locale==='en' ? 'View matched rule' : '查看命中规则'}</button>}
                         {hit.context && <p className="mt-1 text-xs text-neutral-600">{t.context}: {hit.context}</p>}
                         {hit.businessReview==='pending' && <p className="mt-1 text-xs text-amber-800">{t.pending}</p>}
                         {hit.version && <p className="mt-1 text-xs text-neutral-600">
