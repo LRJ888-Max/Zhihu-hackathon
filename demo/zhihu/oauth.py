@@ -85,11 +85,17 @@ def provider_json(path, *, form=None, token=None):
         client.close()
 
 
+AVATAR_KEYS = {'avatar', 'avatar_url', 'avatarurl', 'avatar_url_template', 'authoravatar', 'headimgurl', 'picture', 'portrait', 'icon'}
+
+
 def safe_avatar_url(profile):
-    for key in ('avatar', 'avatar_url', 'avatarUrl', 'headimgurl', 'picture'):
-        value = profile.get(key)
-        if isinstance(value, str):
-            url = value.strip()
+    for key, value in profile.items():
+        if key.lower() in AVATAR_KEYS and isinstance(value, str):
+            url = value.strip().replace('{size}', 'l')
+            if url.startswith('//'):
+                url = 'https:' + url
+            elif url.startswith('http://'):
+                url = 'https://' + url[7:]
             if url and len(url) <= 2048 and not any(c.isspace() for c in url):
                 parsed = urlsplit(url)
                 if parsed.scheme == 'https' and parsed.hostname:
@@ -107,6 +113,7 @@ def fetch_account(config, code):
             or type(ttl) is not int or ttl <= 0):
         raise ValueError('Zhihu OAuth token missing')
     profile = provider_json('/user', token=token)
+    print('zhihu_oauth_profile_keys:', sorted(profile.keys()), flush=True)
     uid, name = profile.get('uid'), profile.get('fullname')
     if type(uid) is not int or uid <= 0 or not isinstance(name, str) or not name.strip():
         raise ValueError('Zhihu OAuth identity missing')
