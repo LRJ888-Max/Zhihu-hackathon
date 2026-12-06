@@ -1,13 +1,23 @@
 """Request-scoped adapters for the promotion and quotation workbench pages."""
 
 from datetime import datetime
+import json
 import re
 
 from F19 import attribution, content
+from F2 import model as text_model
 from F21 import quote
 
 
 TOOLS = {'/tools/promotion', '/tools/quote'}
+TRANSLATE_LANGUAGES = {'English', '中文', 'Tiếng Việt', 'Español', 'Français', 'Português'}
+TRANSLATE_PROMPT = (
+    '你是外贸宣传文案翻译助手。将用户提供的发布文案与话题标签忠实翻译为指定目标语言。'
+    '严格要求：1. 只做忠实翻译和自然表达，严禁编造价格、折扣、交期、认证资质、网址、联系方式或绝对化承诺；'
+    '2. 保留原文中的商品型号、规格、数量和来源码；'
+    '3. 话题标签按目标语言翻译或保留常用外贸标签并以空格隔开，原文无标签则返回空字符串；'
+    '4. 仅输出符合 JSON Schema 的 JSON 对象。'
+)
 IDENTIFIER = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}')
 QUOTE_FIELDS = ('status', 'issues', 'demo', 'quote_id', 'quote_version', 'sku', 'name', 'quantity', 'moq',
                 'incoterm', 'port', 'port_defaulted', 'currency', 'unit_price', 'total', 'moq_option',
@@ -60,6 +70,29 @@ def promotion(data):
     if action == 'brief':
         return content.build_brief(string(data, 'topic', 160), string(data, 'country', 80),
                                    string(data, 'language', 30), channels(data), content.load_markets())
+    if action == 'translate':
+        language = string(data, 'language', 30)
+        if language not in TRANSLATE_LANGUAGES:
+            raise ValueError('不支持的目标文案语言。')
+        body = string(data, 'body', 6000)
+        tags = string(data, 'tags', 400, optional=True)
+        channel_key = data.get('channel')
+        channel_label = content.CHANNEL_LABELS.get(channel_key, '') if isinstance(channel_key, str) else ''
+        output = text_model.schema({'body': {'type': 'string'}, 'tags': {'type': 'string'}})
+        user = text_model.wrapped_json('copy', {'target_language': language, 'channel': channel_label, 'body': body, 'tags': tags})
+        result = text_model.complete_json(TRANSLATE_PROMPT, user, output, max_tokens=1800, timeout=22)
+        if result.get('status') != 'ok':
+            raise ValueError('翻译服务暂时不可用，请确认模型配置后重试。')
+        try:
+            translated = json.loads(result.get('output', ''))
+        except ValueError as error:
+            raise ValueError('翻译结果格式异常，请重试。') from error
+        if not isinstance(translated, dict) or not isinstance(translated.get('body'), str) or not translated['body'].strip():
+            raise ValueError('翻译结果为空，请重试。')
+        translated_tags = translated.get('tags', '')
+        if not isinstance(translated_tags, str):
+            translated_tags = ''
+        return {'body': translated['body'].strip()[:6000], 'tags': translated_tags.strip()[:400], 'language': language}
     if action == 'tracking':
         draft_id, channel = identifier(data, 'id'), channels(data)
         landing = string(data, 'landing', 500)

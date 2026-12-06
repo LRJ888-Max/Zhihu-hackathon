@@ -138,3 +138,23 @@ class TeamToolsHTTP(unittest.TestCase):
             finally:
                 release.set()
             self.assertEqual(pending.result(timeout=3)[0],200)
+
+    def test_promotion_translate_validates_language_and_returns_translated_copy(self):
+        path = '/mail-api/tools/promotion'
+        code, invalid = self.http(path, {'action':'translate','language':'Klingon','body':'便携工作灯'})
+        self.assertEqual(code,400)
+        self.assertIn('不支持',invalid['error'])
+
+        fake_ok = {'status':'ok','output':json.dumps({'body':'Portable LED work light for wholesalers.','tags':'#LED #WorkLight'})}
+        with patch.object(team_tools.text_model, 'complete_json', return_value=fake_ok):
+            code, translated = self.http(path, {'action':'translate','language':'English','channel':'instagram',
+                                                'body':'便携式LED工作灯，适合批发采购。','tags':'#工作灯'})
+            self.assertEqual(code,200)
+            self.assertEqual(translated['body'],'Portable LED work light for wholesalers.')
+            self.assertEqual(translated['tags'],'#LED #WorkLight')
+            self.assertEqual(translated['language'],'English')
+
+        with patch.object(team_tools.text_model, 'complete_json', return_value={'status':'unavailable'}):
+            code, down = self.http(path, {'action':'translate','language':'English','body':'便携式LED工作灯'})
+            self.assertEqual(code,400)
+            self.assertIn('不可用',down['error'])

@@ -265,13 +265,26 @@ export function PromotionPage({locale,record,commit,market}) {
   const [url,setUrl] = useState('');
   const [saving,setSaving] = useState(false);
   const [uploading,setUploading] = useState(false);
+  const [undoTranslation,setUndoTranslation] = useState(null);
+  const [translateNotice,setTranslateNotice] = useState('');
   const records = record.content ?? [];
   const archived = records.find(row=>row.id===draft.id)?.receipt;
   const disabled = busy || saving || uploading;
   const {id,topic,country,channel,language,body,tags} = draft;
   const toolDraft = {id,topic,country,channel,language,body,tags};
-  function edit(next) { setDraft(next);setChecked(null);setBrief(null); }
+  function edit(next) { setDraft(next);setChecked(null);setBrief(null);setUndoTranslation(null);setTranslateNotice(''); }
   function change(event) { edit({...draft,[event.target.name]:event.target.value}); }
+  function translateCopy() {
+    if (!draft.body.trim() || disabled || archived) return;
+    const before = {body:draft.body,tags:draft.tags};
+    setTranslateNotice('');
+    run({action:'translate',body:draft.body,tags:draft.tags,language:draft.language,channel:draft.channel},result=>{
+      setUndoTranslation(before);
+      setDraft(current=>({...current,body:result.body,tags:result.tags ?? current.tags}));
+      setChecked(null);
+      setTranslateNotice(t("已翻译为 {}，请核对后再发布。",result.language));
+    });
+  }
   async function save(receipt = null) {
     if (saving || uploading || archived) return;
     setSaving(true);
@@ -312,17 +325,23 @@ export function PromotionPage({locale,record,commit,market}) {
                 <label>{t("文案语言")}<select name="language" aria-describedby="wb-copy-language-help" value={draft.language} onChange={change}>
                   {['English','中文','Tiếng Việt','Español','Français','Português'].map(language=><option key={language}>{language}</option>)}
                 </select></label>
-                <small id="wb-copy-language-help" className="wb-field-help">{t("仅标注目标发布语言与写作简报，不自动翻译文案。")}</small>
+                <small id="wb-copy-language-help" className="wb-field-help">{t("选择目标发布语言；可点击下方「翻译文案」按所选语言翻译。")}</small>
               </div>
               <label>{t("发布文案")}<textarea name="body" rows={6} maxLength={6000} value={draft.body} onChange={change} placeholder={t("在此编辑或粘贴准备发布的文案。")} /></label>
               <label>{t("话题标签")}<input name="tags" maxLength={400} value={draft.tags} onChange={change} placeholder={t("用空格隔开")} /></label>
               <div className="wb-flow-actions">
                 <button className="wb-primary" value="check" disabled={!draft.body.trim()}>{t("核验文案")}</button>
+                <button className="wb-secondary" type="button" disabled={!draft.body.trim()} onClick={translateCopy}>{t("翻译文案")}</button>
+                {undoTranslation && <button className="wb-secondary" type="button" onClick={()=>{
+                  setDraft(current=>({...current,...undoTranslation}));
+                  setUndoTranslation(null);setChecked(null);setTranslateNotice('');
+                }}>{t("撤销翻译")}</button>}
                 <button className="wb-secondary" value="brief">{t("生成写作简报")}</button>
                 <button className="wb-secondary" type="button" disabled={!draft.topic.trim()} onClick={()=>save()}>{t("保存草稿")}</button>
               </div>
             </fieldset>
           </form>
+          {translateNotice && <p className="wb-feedback" role="status">{translateNotice}</p>}
           <ToolError>{promotionMessage(error,locale,t)}</ToolError>
           {archived && <p role="status">{t(archived.label)} · <a className="wb-link" href={archived.external_url} target="_blank" rel="noreferrer">{t("打开帖子 ↗")}</a></p>}
           {brief && <details open className="wb-tool-text"><summary>{t("写作简报与资料出处")}</summary><pre>{brief.text}</pre><CopyButton locale={locale} label={t("复制写作简报")} value={brief.text} /></details>}

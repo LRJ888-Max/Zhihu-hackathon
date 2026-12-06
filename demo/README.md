@@ -82,7 +82,7 @@ npm --prefix F11 run build
 # 2. 前端与业务逻辑门禁（F1 / F2 / F11 / F12）
 npm test
 
-# 3. 后端服务、多渠道收件与业务工具单测（53 项）
+# 3. 后端服务、多渠道收件与业务工具单测（54 项）
 python -B -m unittest F10.test_serve F15.test_server F10.test_team_tools
 
 # 4. 可选：真实 DeepSeek 五语模型同源评测（消耗额度）
