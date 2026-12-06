@@ -85,6 +85,18 @@ def provider_json(path, *, form=None, token=None):
         client.close()
 
 
+def safe_avatar_url(profile):
+    for key in ('avatar', 'avatar_url', 'avatarUrl', 'headimgurl', 'picture'):
+        value = profile.get(key)
+        if isinstance(value, str):
+            url = value.strip()
+            if url and len(url) <= 2048 and not any(c.isspace() for c in url):
+                parsed = urlsplit(url)
+                if parsed.scheme == 'https' and parsed.hostname:
+                    return url
+    return ''
+
+
 def fetch_account(config, code):
     app_id, app_key, redirect, _ = config
     result = provider_json('/access_token', form={
@@ -98,7 +110,11 @@ def fetch_account(config, code):
     uid, name = profile.get('uid'), profile.get('fullname')
     if type(uid) is not int or uid <= 0 or not isinstance(name, str) or not name.strip():
         raise ValueError('Zhihu OAuth identity missing')
-    return {'id': str(uid), 'name': name.strip()[:100]}, ttl
+    account = {'id': str(uid), 'name': name.strip()[:100]}
+    avatar = safe_avatar_url(profile)
+    if avatar:
+        account['avatar'] = avatar
+    return account, ttl
 
 
 def handle_get(handler, request):

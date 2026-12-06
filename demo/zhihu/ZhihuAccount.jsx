@@ -9,6 +9,7 @@ const errorKeys = {
 
 export default function ZhihuAccount({t, account, inactive}) {
   const [notice] = useState(()=>errorKeys[new URLSearchParams(window.location.search).get('zhihu')]);
+  const [avatarFailed,setAvatarFailed] = useState(false);
 
   useEffect(()=>{
     if (!notice) return;
@@ -18,6 +19,7 @@ export default function ZhihuAccount({t, account, inactive}) {
   },[notice]);
 
   const user = account?.user;
+  useEffect(()=>{ setAvatarFailed(false); },[user?.avatar]);
   const callbackElsewhere = account?.origin && account.origin!==window.location.origin;
   const status = account===undefined ? t.zhihuLoginChecking
     : account===null ? t.zhihuLoginService
@@ -25,7 +27,11 @@ export default function ZhihuAccount({t, account, inactive}) {
     : callbackElsewhere ? t.zhihuLoginPublic : null;
   return <div className="wb-account" inert={inactive}>
       <button type="button" className="wb-account-trigger" popoverTarget="wb-zhihu-menu">
-        {user && <span className="wb-account-avatar" aria-hidden="true">{Array.from(user.name)[0]}</span>}
+        {user && <span className="wb-account-avatar" aria-hidden="true">
+          {user.avatar && !avatarFailed
+            ? <img className="wb-account-avatar-img" src={user.avatar} alt="" referrerPolicy="no-referrer" onError={()=>setAvatarFailed(true)} />
+            : Array.from(user.name)[0]}
+        </span>}
         <span className="wb-account-name">{user?.name ?? t.zhihuAccountLabel}</span>
         <span className="wb-account-chevron" aria-hidden="true" />
       </button>

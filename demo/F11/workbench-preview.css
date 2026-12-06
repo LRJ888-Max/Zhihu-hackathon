@@ -74,10 +74,11 @@
 .wb-navigation nav a:hover { background: #f3f3f3; color: var(--wb-ink); }
 .wb-navigation nav a[aria-current] { color: var(--wb-ink); background: #eeeeee; font-weight: 690; }
 .wb-account { position: relative; justify-self: end; min-width: 0; }
-.wb-account-trigger { display: flex; align-items: center; gap: 9px; min-height: 44px; max-width: 144px; padding: 5px 12px 5px 7px; border: 1px solid #dde3ea; border-radius: 9px; color: #253044; background: #f8fafc; font-size: 13px; font-weight: 650; }
-.wb-account-trigger:hover, .wb-account:has(:popover-open) .wb-account-trigger { border-color: #aebdd0; background: #eff4fa; }
+.wb-account-trigger { display: flex; align-items: center; gap: 8px; min-height: 40px; max-width: 152px; padding: 4px 6px; border: 0; border-radius: 8px; color: #253044; background: transparent; font-size: 13px; font-weight: 650; }
+.wb-account-trigger:hover, .wb-account:has(:popover-open) .wb-account-trigger { background: #f1f5f9; }
 .wb-account-sign-in { padding-inline: 12px; color: #174b84; background: #f1f6fc; }
-.wb-account-avatar { display: grid; flex: 0 0 30px; width: 30px; height: 30px; place-items: center; border-radius: 50%; color: #174b84; background: #deebfb; font-weight: 750; }
+.wb-account-avatar { display: grid; flex: 0 0 30px; width: 30px; height: 30px; place-items: center; overflow: hidden; border-radius: 50%; color: #174b84; background: #deebfb; font-weight: 750; }
+.wb-account-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .wb-account-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-account-chevron { flex: none; width: 7px; height: 7px; margin: 0 1px 3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
 .wb-account:has(:popover-open) .wb-account-chevron { transform: rotate(225deg); margin-block: 3px 0; }
