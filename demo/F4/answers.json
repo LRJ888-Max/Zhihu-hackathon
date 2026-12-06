@@ -1,6 +1,7 @@
 {
   "PAY-E01": {
     "kind": "answer",
+    "sourceCategory": "experience",
     "title": "外贸客户赊账怎么处理（页面英文标题意译）",
     "author": "外贸一族",
     "editedOn": "2020-07-21",
@@ -38,6 +39,7 @@
   },
   "SCAM-E01": {
     "kind": "answer",
+    "sourceCategory": "experience",
     "title": "外贸遇到诈骗公司怎么办（页面标题意译）",
     "author": "义乌之狼",
     "editedOn": "2022-04-02",

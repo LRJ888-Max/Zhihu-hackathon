@@ -81,3 +81,15 @@ export function destinations(text) {
   port.push(...matches(text, '(?:'+portTo+'|'+seaDestination+'|'+shipTo+'\\s+port of)\\s*(?:port of\\s+)?', ports));
   return {country, port};
 }
+
+
+
+
+
+
+
+
+
+
+
+

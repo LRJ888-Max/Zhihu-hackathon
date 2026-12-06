@@ -25,3 +25,5 @@ export function grade(fields, extra = [], cleanedText = '', domainComparison = n
     hits.length || needsConfirmation.length || !(critical[0] || critical[1]) ? 'yellow' : 'green';
   return {level, completeness, hits, needsConfirmation, needsConfirmationEn};
 }
+
+

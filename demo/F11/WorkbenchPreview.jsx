@@ -1,6 +1,7 @@
+import {workbenchCopy, marketLabel} from './workbench-copy.js';
 import {lazy, Suspense, useCallback, useEffect, useState} from 'react';
-import App, {readLocale, TradeGlobe} from './App.jsx';
-import {Heading, FollowupPage, Insights, NewInquiryDialog, ReviewLabel, formatTime} from './WorkbenchPages.jsx';
+import App, {readLocale, saveLocale, TradeGlobe} from './App.jsx';
+import {Heading, FollowupPage, NewInquiryDialog, ReviewLabel, formatTime} from './WorkbenchPages.jsx';
 import {interfaceCopy} from './locale.js';
 import {marketFor} from '../F20/index.js';
 import regionalData from '../F20/markets.json' with {type:'json'};
@@ -15,19 +16,11 @@ import './workbench-preview.css';
 const PromotionPage = lazy(()=>import('./TeamTools.jsx').then(module=>({default:module.PromotionPage})));
 const QuotePage = lazy(()=>import('./TeamTools.jsx').then(module=>({default:module.QuotePage})));
 const KnowledgeDrawer = lazy(()=>import('./KnowledgePage.jsx').then(module=>({default:module.KnowledgeDrawer})));
-const reviewAnchor = '#overview-review';
 
-function openInsights() {
-  const details = document.querySelector(reviewAnchor);
-  if (details) {
-    details.open = true;
-    details.scrollIntoView();
-  }
-}
 
 const pages = [
-  ['overview','业务概览','grid'], ['inquiries','询盘体检','inbox'], ['saved','询盘跟进','list'],
-  ['quotes','报价成交','card'], ['promotion','宣传获客','promotion'],
+  ['overview','业务概览','grid'], ['promotion','宣传获客','promotion'], ['inquiries','询盘体检','inbox'], ['saved','询盘跟进','list'],
+  ['quotes','报价成交','card'],
 ];
 const paths = {
   grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -89,9 +82,9 @@ function WorkbenchStatus({gmail, zhihu, locale}) {
   </section>;
 }
 
-const formatRate = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:4});
-
-function MarketBoard({market,inquiry,onOpenPolicy}) {
+function MarketBoard({locale,market,inquiry,onOpenPolicy}) {
+  const t = workbenchCopy(locale);
+  const formatRate = new Intl.NumberFormat(locale==='en' ? 'en' : 'zh-CN',{maximumFractionDigits:4});
   const [rates,setRates] = useState(referenceRates);
   useEffect(()=>{
     const controller = new AbortController();
@@ -118,32 +111,33 @@ function MarketBoard({market,inquiry,onOpenPolicy}) {
   const compliance = region?.facts.find(fact=>fact.topic==='合规');
   const regionSource = fact=>fact && {title:fact.sources[0].name,url:fact.sources[0].url,checked:fact.sources[0].date};
   const cards = [
-    ['tax','进口税费',tax?.value ?? vat?.value ?? '按商品和目的市场查询',tax?.note ?? vat?.note ?? '查看下方政策资料和来源。',tax ?? regionSource(vat)],
-    ['fx','结算汇率',regionalFx?.display ?? `1 USD ≈ ${formatRate.format(localRate.rate)} ${currency}`,
-      regionalFx ? '该市场的历史参考汇率。' : currency==='CNY' ? '美元兑人民币参考汇率。' : `人民币参考 · 1 USD ≈ ${formatRate.format(yuanRate.rate)} CNY${yuanRate.date!==localRate.date ? `（${yuanRate.date}）` : ''}`,
+    ['tax',t("进口税费"),tax?.value ?? vat?.value ?? t("按商品和目的市场查询"),tax?.note ?? vat?.note ?? t("查看下方政策资料和来源。"),tax ?? regionSource(vat)],
+    ['fx',t("结算汇率"),regionalFx?.display ?? `1 USD ≈ ${formatRate.format(localRate.rate)} ${currency}`,
+      regionalFx ? t("该市场的历史参考汇率。") : currency==='CNY' ? t("美元兑人民币参考汇率。") : t("人民币参考 · 1 USD ≈ {} CNY{}", formatRate.format(yuanRate.rate), yuanRate.date!==localRate.date ? `（${yuanRate.date}）` : ''),
       regionalFx ? {title:regionalFx.source.name,url:regionalFx.source.url,date:regionalFx.date}
         : {title:'Frankfurter · 参考汇率',url:'https://frankfurter.dev/',date:localRate.date}],
-    ['shield','进口准入',access?.value ?? compliance?.label ?? '按商品核对准入',access?.note ?? compliance?.note ?? '查看下方政策资料和来源。',access ?? regionSource(compliance)],
-    ['ship','物流与港口',port || '从询盘提取目的港',port ? '航期和运费按实际航线询价。' : '体检后显示买家指定的目的港。',null,port],
-    ['card','付款条件',payment || '从询盘提取付款条款',payment ? '当前询单的付款方式和账期。' : '体检后显示买家提出的付款条件。',null,payment],
+    ['shield',t("进口准入"),access?.value ?? compliance?.label ?? t("按商品核对准入"),access?.note ?? compliance?.note ?? t("查看下方政策资料和来源。"),access ?? regionSource(compliance)],
+    ['ship',t("物流与港口"),port || t("从询盘提取目的港"),port ? t("航期和运费按实际航线询价。") : t("体检后显示买家指定的目的港。"),null,port],
+    ['card',t("付款条件"),payment || t("从询盘提取付款条款"),payment ? t("当前询单的付款方式和账期。") : t("体检后显示买家提出的付款条件。"),null,payment],
   ];
   return <section aria-labelledby="market-heading" className="wb-market-section">
-    <div className="wb-section-title"><h2 id="market-heading">地区经营速览</h2>
+    <div className="wb-section-title"><h2 id="market-heading">{t("地区经营速览")}</h2>
 
     </div>
     <div className="wb-markets">{cards.map(([icon,label,value,detail,source,fromInquiry])=>
-      <article className="wb-market" key={label}>
-        <div><Icon name={icon} size={19} /><h3>{label}</h3></div><strong>{value}</strong><p>{detail}</p>
-        {source ? <p><a className="wb-link" href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
-          <small>{source.date ? `汇率日期 · ${source.date}` : `来源核对 · ${source.checked}`}</small></p>
-          : fromInquiry ? <p>{inquiry.sample ? '示例询单' : '最新来信'} · {formatTime(message.at)}</p>
+      <article className="wb-market" key={icon}>
+        <div><Icon name={icon} size={19} /><h3>{label}</h3></div><strong>{t(value)}</strong><p>{t(detail)}</p>
+        {source ? <p><a className="wb-link" href={source.url} target="_blank" rel="noopener noreferrer">{t(source.title)}</a>
+          <small>{source.date ? t("汇率日期 · {}", source.date) : t("来源核对 · {}", source.checked)}</small></p>
+          : fromInquiry ? <p>{inquiry.sample ? t("示例询单") : t("最新来信")} · {formatTime(message.at,locale)}</p>
           : null}
       </article>)}</div>
-    <button type="button" className="wb-secondary wb-policy-trigger" onClick={onOpenPolicy}>查看政策来源与市场资料 →</button>
+    <button type="button" className="wb-secondary wb-policy-trigger" onClick={onOpenPolicy}>{t("查看政策来源与市场资料 →")}</button>
   </section>;
 }
 
-function Overview({record,inquiry,market,onOpenPolicy,onSelect,onFilter}) {
+function Overview({locale,record,inquiry,market,onOpenPolicy,onSelect,onFilter}) {
+  const t = workbenchCopy(locale);
   const cases = [...record.cases].reverse();
   const tasks = [];
   for (const item of cases.filter(candidate=>!candidate.sample)) {
@@ -154,43 +148,43 @@ function Overview({record,inquiry,market,onOpenPolicy,onSelect,onFilter}) {
     else if (latest.review.level==='red' && !latest.review.checkedAt && !['已完成','已取消'].includes(order?.state)) {
       tasks.push(['待核实','red','核对最新交易条件',item,latest.at]);
     }
-    if (order && !['已完成','已取消'].includes(order.state)) tasks.push(['待跟进','neutral','订单'+orderLabel(order.state),item,order.at]);
+    if (order && !['已完成','已取消'].includes(order.state)) tasks.push(['待跟进','neutral',t("订单{}", t(orderLabel(order.state))),item,order.at]);
   }
   tasks.sort((left,right)=>Number(right[1]==='red')-Number(left[1]==='red'));
   return <>
-    <Heading title="业务概览" description="处理待核对的询盘和跟进中的订单。">
-      <div className="wb-heading-tools"><TradeGlobe /><a className="wb-primary" href="#inquiries"><Icon name="plus" size={18} /> 快速体检</a></div>
+    <Heading title={t("业务概览")} description={t("处理待核对的询盘和跟进中的订单。")}>
+      <div className="wb-heading-tools"><TradeGlobe /><a className="wb-primary" href="#inquiries"><Icon name="plus" size={18} /> {t("快速体检")}</a></div>
     </Heading>
-    <section className="wb-stage-summary" aria-label="业务进度">
+    <section className="wb-stage-summary" aria-label={t("业务进度")}>
       {followupStages.filter(stage=>stage!=='已取消').map(stage=><button type="button" key={stage} data-stage={stage}
-        title={'查看'+stage+'的询单'} onClick={()=>onFilter(stage)}>
-        <span>{stage}</span><strong>{record.cases.filter(item=>!item.sample && followupStage(item,record.quotations)===stage).length}</strong><Icon name="arrow" size={17} />
+        title={t("查看{}的询单",t(stage))} onClick={()=>onFilter(stage)}>
+        <span>{t(stage)}</span><strong>{record.cases.filter(item=>!item.sample && followupStage(item,record.quotations)===stage).length}</strong><Icon name="arrow" size={17} />
       </button>)}
     </section>
     <div className="wb-columns wb-home-actions">
       <section className="wb-panel wb-today" aria-labelledby="tasks-heading">
-        <div className="wb-panel-head"><h2 id="tasks-heading">今日待办 <span className="wb-count">{tasks.length}</span></h2><Icon name="clock" size={18} /></div>
+        <div className="wb-panel-head"><h2 id="tasks-heading">{t("今日待办")} <span className="wb-count">{tasks.length}</span></h2><Icon name="clock" size={18} /></div>
         <div className="wb-task-list">{tasks.length ? tasks.map(([status,tone,title,item,at])=><a key={item.id+'-'+status} className="wb-task" href={status==='待跟进' ? '#orders' : '#saved'}
           onClick={()=>onSelect(item.id)}>
-          <span className={'wb-badge wb-'+tone}>{status}</span><span className="wb-task-text"><strong>{title}</strong><small>{item.title} · {item.id}</small></span>
-          {at && <time>{formatTime(at)}</time>}<Icon name="arrow" size={16} />
-        </a>) : <p className="wb-form-body wb-today-empty">目前没有待处理事项。</p>}</div>
+          <span className={'wb-badge wb-'+tone}>{t(status)}</span><span className="wb-task-text"><strong>{t(title)}</strong><small>{item.title} · {item.id}</small></span>
+          {at && <time>{formatTime(at,locale)}</time>}<Icon name="arrow" size={16} />
+        </a>) : <p className="wb-form-body wb-today-empty">{t("目前没有待处理事项。")}</p>}</div>
       </section>
       <section className="wb-panel" aria-labelledby="actions-heading">
-        <div className="wb-panel-head"><h2 id="actions-heading">快捷入口</h2></div>
-        <div className="wb-shortcuts">{[['saved','查看询单','list'],['quotes','试算报价','card'],
-          ['promotion','准备宣传','promotion'],['overview-review','查看复盘','chart']].map(([key,label,icon])=>
-          <a href={'#'+key} key={key} onClick={key==='overview-review' ? openInsights : undefined}>
+        <div className="wb-panel-head"><h2 id="actions-heading">{t("快捷入口")}</h2></div>
+        <div className="wb-shortcuts">{[['saved',t("查看询单"),'list'],['quotes',t("试算报价"),'card'],
+          ['promotion',t("准备宣传"),'promotion']].map(([key,label,icon])=>
+          <a href={'#'+key} key={key}>
             <Icon name={icon} size={19} /><strong>{label}</strong><Icon name="arrow" size={15} /></a>)}</div>
       </section>
     </div>
-    <MarketBoard market={market} inquiry={inquiry} onOpenPolicy={onOpenPolicy} />
+    <MarketBoard locale={locale} market={market} inquiry={inquiry} onOpenPolicy={onOpenPolicy} />
     <section className="wb-panel wb-recent" aria-labelledby="recent-heading">
-      <div className="wb-panel-head"><h2 id="recent-heading">最近询单</h2><a href="#saved">查看全部 <Icon name="arrow" size={15} /></a></div>
+      <div className="wb-panel-head"><h2 id="recent-heading">{t("最近询单")}</h2><a href="#saved">{t("查看全部")} <Icon name="arrow" size={15} /></a></div>
       {cases.slice(0,5).map(item=><a className="wb-recent-row" href="#saved" key={item.id} onClick={()=>onSelect(item.id)}>
         <span className="wb-case-mark"><Icon name="inbox" /></span><span className="wb-task-text">
-          <strong>{item.title}{item.sample && <small>　示例</small>}</strong><small>{item.id} · {item.market}</small></span>
-        <ReviewLabel review={item.messages.at(-1)?.review} /><Icon name="arrow" size={17} />
+          <strong>{item.title}{item.sample && <small>　{t("示例")}</small>}</strong><small>{item.id} · {marketLabel(item.market,locale)}</small></span>
+        <ReviewLabel locale={locale} review={item.messages.at(-1)?.review} /><Icon name="arrow" size={17} />
       </a>)}
     </section>
     <Insights record={record} />
@@ -205,6 +199,7 @@ function readCaseId(key = 'inquiry-desk.case') {
 export default function WorkbenchPreview() {
   const [view,setView] = useState(readView);
   const [locale,setLocale] = useState(readLocale);
+  const t = workbenchCopy(locale);
   const [zhihuOAuth] = useOAuthStatus('zhihu');
   const [gmailOAuth,setGmailOAuth] = useOAuthStatus('gmail');
   const clearGmailOAuth = useCallback(()=>setGmailOAuth(status=>status?.account ? {...status,account:null} : status),[setGmailOAuth]);
@@ -217,6 +212,7 @@ export default function WorkbenchPreview() {
   const [filter,setFilter] = useState('全部');
   const [dismissedMarket,setDismissedMarket] = useState(null);
   const [drawer,setDrawer] = useState(null);
+  const overlayOpen = Boolean(drawer || createFrom);
   const [sample,setSample] = useState(null);
   const [intake,setIntake] = useState(null);
   const [identified,setIdentified] = useState(null);
@@ -230,10 +226,6 @@ export default function WorkbenchPreview() {
   const currentMarket = market;
   const knownMarkets = [...new Set([...marketOptions,...regionalData.markets.map(item=>item.nameZh),...Object.values(regionalData.euMembers).map(item=>item.nameZh),market])];
   useEffect(()=>{try {localStorage.setItem('inquiry-desk.market',market);} catch { /* Selection is usable during this visit. */ }},[market]);
-  function changeLocale(value) {
-    setLocale(value);
-    try {localStorage.setItem('kanshan.locale',value);} catch { /* Locale remains usable during this visit. */ }
-  }
   const mailSource = intake?.source;
   const resolvedIntake = !mailSource ? intake : identified?.source===mailSource ? {...intake,origin:identified.origin} : null;
   const detectedMarket = view==='inquiries' ? inquiryPrefill(resolvedIntake).market : (view==='saved' ? followupItem : inquiry)?.market;
@@ -261,7 +253,7 @@ export default function WorkbenchPreview() {
   useEffect(()=>{
     let active = true;
     workspaceRecord().then(data=>{if (active) setRecord(data);}).catch(()=>{
-      if (active) setProblem('打开本机工作区失败，请检查浏览器站点存储后刷新。');
+      if (active) setProblem("打开本机工作区失败，请检查浏览器站点存储后刷新。");
     });
     return ()=>{active = false;};
   },[]);
@@ -269,8 +261,7 @@ export default function WorkbenchPreview() {
     function onHashChange() {
       const next = readView();
       if (location.hash==='#knowledge') setDrawer({tab:'rules'});
-      if (location.hash==='#insights') history.replaceState(null,'',reviewAnchor);
-      if (location.hash && location.hash!=='#'+next && location.hash!==reviewAnchor) history.replaceState(null,'','#'+next);
+      if (location.hash && location.hash!=='#'+next) history.replaceState(null,'','#'+next);
       setView(next);
       setCreateFrom(null);
       if (next!=='saved') setRegisterId(null);
@@ -282,10 +273,11 @@ export default function WorkbenchPreview() {
     window.addEventListener('hashchange',onHashChange);
     return ()=>window.removeEventListener('hashchange',onHashChange);
   },[]);
+  useEffect(()=>saveLocale(locale),[locale]);
   useEffect(()=>{
-    if (record && view==='overview' && location.hash===reviewAnchor) openInsights();
-  },[record,view]);
-  useEffect(()=>{document.title = '询岸 · '+pages.find(([id])=>id===view)[1];},[view]);
+    const copy = workbenchCopy(locale);
+    document.title = copy("询岸")+' · '+copy(pages.find(([id])=>id===view)[1]);
+  },[view,locale]);
   useEffect(()=>{
     if (!notice) return;
     const timeout = setTimeout(()=>setNotice(''),4200);
@@ -311,14 +303,14 @@ export default function WorkbenchPreview() {
       if (success) setNotice(success);
       return next;
     } catch (error) {
-      setProblem(error instanceof DOMException ? '本机工作区保存失败，请检查浏览器站点存储。' : error.message);
+      setProblem(error instanceof DOMException ? "本机工作区保存失败，请检查浏览器站点存储。" : error.message);
       return null;
     }
   }
 
   async function changeCase(id,change,success) {
     const next = await commit(data=>{
-      if (!data.cases.some(item=>item.id===id)) throw new Error('找不到此询单。');
+      if (!data.cases.some(item=>item.id===id)) throw new Error("找不到此询单。");
       return {...data,cases:data.cases.map(item=>item.id===id ? change(item) : item)};
     },success);
     return next?.cases.find(item=>item.id===id);
@@ -326,11 +318,11 @@ export default function WorkbenchPreview() {
 
   async function create(values,source) {
     const item = createInquiry(values,source);
-    if (matchInquiry(record.cases,source)?.kind==='duplicate') throw new Error('这条来信已经保存，请打开已有询单。');
+    if (matchInquiry(record.cases,source)?.kind==='duplicate') throw new Error("这条来信已经保存，请打开已有询单。");
     if (!(await commit(data=>{
-      if (matchInquiry(data.cases,source)?.kind==='duplicate') throw new Error('这条来信已经保存，请打开已有询单。');
+      if (matchInquiry(data.cases,source)?.kind==='duplicate') throw new Error("这条来信已经保存，请打开已有询单。");
       return {...data,cases:[...data.cases,item]};
-    }))) throw new Error('保存询单失败，请重试。');
+    }))) throw new Error("保存询单失败，请重试。");
     selectCase(item.id);
     if (source) {
       setPrefillRequest(null);
@@ -349,7 +341,7 @@ export default function WorkbenchPreview() {
   function loadMessage(item,messageId,source,focusDraft = false) {
     const context = reviewContext(item,messageId);
     if (!context || context.text.length>5000) {
-      setProblem('无法载入所选消息，请重新打开询单。');
+      setProblem("无法载入所选消息，请重新打开询单。");
       return;
     }
     setProblem('');
@@ -367,7 +359,7 @@ export default function WorkbenchPreview() {
 
   async function appendIntake(id,source) {
     const next = await commit(data=>associateMessage(data,id,source));
-    if (!next) throw new Error('无法追加来信，请确认询单归属和正文后重试。');
+    if (!next) throw new Error("无法追加来信，请确认询单归属和正文后重试。");
     const item = next.cases.find(entry=>entry.id===id);
     const message = item.messages.find(entry=>entry.origin?.scope===source.origin.scope && entry.origin.uid===source.origin.uid);
     setCreateFrom(null);
@@ -398,7 +390,7 @@ export default function WorkbenchPreview() {
     const next = await commit(data=>{
       const existing = data.cases.find(item=>item.id===sourceCaseId);
       const message = existing?.messages.find(entry=>entry.id===messageId);
-      if (!message || existing.messages.length<2) throw new Error('所选消息已经移动，或询单只剩一条消息。');
+      if (!message || existing.messages.length<2) throw new Error("所选消息已经移动，或询单只剩一条消息。");
       const {market} = inquiryPrefill({review:message.review});
       const newCase = createInquiry({title:existing.title.slice(0,75)+' · 拆分',market:market || existing.market,sourceId:existing.sourceId});
       newId = newCase.id;
@@ -416,42 +408,51 @@ export default function WorkbenchPreview() {
 
   return <div className="wb-shell" lang={locale==='en' ? 'en' : 'zh-CN'}>
     <header className="wb-navigation">
-      <a href="#overview" className="wb-brand"><strong>询岸</strong><span aria-hidden="true">×</span><img src={zhihuLogo} alt="知乎" /></a>
-      <nav aria-label="工作台导航">{pages.map(([key,label,icon])=><a href={'#'+key} key={key} aria-current={view===key ? 'page' : undefined}>
-        <Icon name={icon} size={18} /><span>{label}</span>
+      <a href="#overview" className="wb-brand" inert={overlayOpen}><strong>{t("询岸")}</strong><span aria-hidden="true">×</span><img src={zhihuLogo} alt={t("知乎")} /></a>
+      <nav inert={overlayOpen} aria-label={t("工作台导航")}>{pages.map(([key,label,icon])=><a href={'#'+key} key={key} aria-current={view===key ? 'page' : undefined}>
+        <Icon name={icon} size={18} /><span>{t(label)}</span>
       </a>)}</nav>
-      <div className="wb-global-tools"><label className="wb-global-market">当前市场
-        <select aria-label="当前市场" value={market} onChange={event=>setMarket(event.target.value)}>{knownMarkets.map(item=><option key={item}>{item}</option>)}</select>
-      </label><ZhihuAccount t={interfaceCopy(locale)} account={zhihuOAuth} locale={locale} onLocaleChange={changeLocale} /></div>
+      <div className="wb-global-tools">
+        <label className="wb-global-market" inert={overlayOpen}>{t("当前市场")}
+          <span className="wb-market-select">
+            <span aria-hidden="true">{marketLabel(market,locale)}</span>
+            <select value={market} onChange={event=>setMarket(event.target.value)}>
+              {knownMarkets.map(item=><option key={item} value={item}>{marketLabel(item,locale)}</option>)}
+            </select>
+          </span>
+        </label>
+        <select className="wb-global-language" aria-label={interfaceCopy(locale).language} value={locale} onChange={event=>setLocale(event.target.value)}>
+          <option value="zh" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option>
+        </select>
+        <ZhihuAccount t={interfaceCopy(locale)} account={zhihuOAuth} inactive={overlayOpen} />
+      </div>
     </header>
-    {view==='inquiries' && <WorkbenchStatus gmail={gmailOAuth} zhihu={zhihuOAuth} locale={locale} />}
-    <div className="wb-body">
+    <WorkbenchStatus gmail={gmailOAuth} zhihu={zhihuOAuth} locale={locale} />
+    <div className="wb-body" inert={overlayOpen}>
       <main className={view==='inquiries' ? 'wb-content wb-content-intake' : 'wb-content'}>
-        {problem && <p className="wb-feedback wb-error" role="alert">{problem}</p>}
-        {notice && <p className="wb-feedback" role="status">{notice}</p>}
-        {!record && !problem && <p className="wb-muted" role="status">正在打开工作区…</p>}
+        {problem && <p className="wb-feedback wb-error" role="alert">{t(problem)}</p>}
+        {notice && <p className="wb-feedback" role="status">{t(notice)}</p>}
+        {!record && !problem && <p className="wb-muted" role="status">{t("正在打开工作区…")}</p>}
         {record && <>
-          {view==='overview' && <Overview record={record} inquiry={inquiry} market={currentMarket} onOpenPolicy={()=>setDrawer({tab:'markets'})} onSelect={selectCase} onFilter={stage=>{setFilter(stage);location.hash='saved';}} />}
+          {view==='overview' && <Overview locale={locale} record={record} inquiry={inquiry} market={currentMarket} onOpenPolicy={()=>setDrawer({tab:'markets'})} onSelect={selectCase} onFilter={stage=>{setFilter(stage);location.hash='saved';}} />}
           {['saved','quotes','inquiries'].includes(view) && detectedMarket && detectedMarket!=='其他或待确认' && detectedMarket!==market && dismissedMarket!==marketPromptKey && <div className="wb-market-prompt">
-            <span>本询盘市场为<strong>{detectedMarket}</strong>，当前市场是{market}。</span>
-            <div className="wb-flow-row"><button className="wb-secondary" onClick={()=>setMarket(detectedMarket)}>切换为{detectedMarket}</button>
-              <button className="wb-secondary" onClick={()=>setDismissedMarket(marketPromptKey)}>暂不切换</button></div>
+            <span>{t("本询盘市场为{}，当前市场是{}。",marketLabel(detectedMarket,locale),marketLabel(market,locale))}</span>
+            <div className="wb-flow-row"><button className="wb-secondary" onClick={()=>setMarket(detectedMarket)}>{t("切换为{}",marketLabel(detectedMarket,locale))}</button>
+              <button className="wb-secondary" onClick={()=>setDismissedMarket(marketPromptKey)}>{t("暂不切换")}</button></div>
           </div>}
-          {view==='saved' && <FollowupPage inquiry={inquiry} record={record} onSelect={selectCase}
+          {view==='saved' && <FollowupPage locale={locale} inquiry={inquiry} record={record} onSelect={selectCase}
             onNew={()=>setCreateFrom('manual')} onOrder={openOrder} registerId={registerId} onRegister={setRegisterId}
             changeOrder={changeOrder} filter={filter} setFilter={setFilter}
-            change={(id,fn)=>changeCase(id,fn,'询单已保存。')} loadMessage={loadMessage}
+            change={(id,fn)=>changeCase(id,fn,"询单已保存。")} loadMessage={loadMessage}
             openDraft={(item,messageId)=>loadMessage(item,messageId,undefined,true)} split={split} />}
-          {(view==='promotion' || view==='quotes') && <Suspense fallback={<p role="status">正在打开业务模块…</p>}>
-            {view==='promotion' ? <PromotionPage record={record} commit={commit} market={market} />
-              : <QuotePage record={record} inquiry={inquiry} onSelect={selectCase} commit={commit} />}
+          {(view==='promotion' || view==='quotes') && <Suspense fallback={<p role="status">{t("正在打开业务模块…")}</p>}>
+            {view==='promotion' ? <PromotionPage locale={locale} record={record} commit={commit} market={market} />
+              : <QuotePage locale={locale} record={record} inquiry={inquiry} onSelect={selectCase} commit={commit} />}
           </Suspense>}
-          {createFrom && <NewInquiryDialog intake={createFrom==='intake' ? resolvedIntake : null} create={create}
-            suggestion={createFrom==='intake' ? suggested : null} cases={record.cases} append={appendIntake} onClose={()=>setCreateFrom(null)} />}
           {inquiryOpened && <div className="wb-inquiry" hidden={view!=='inquiries'}>
             <GmailOAuthContext.Provider value={{status:gmailOAuth,clear:clearGmailOAuth}}><App key={draftCaseId}
             workspace={'inquiry-desk.edit.'+draftCaseId} restoreLegacy={draftCaseId===sampleId} sample={sample} archive={archive}
-            intakeChanged={setIntake} prefillRequest={prefillRequest} onLocaleChange={setLocale} interfaceLocale={locale} onRuleOpen={ruleId=>setDrawer({tab:'rules',ruleId})} embedded
+            intakeChanged={setIntake} prefillRequest={prefillRequest} interfaceLocale={locale} onRuleOpen={ruleId=>setDrawer({tab:'rules',ruleId})} embedded
             intakeAction={(locale,reviewed)=>resolvedIntake && (suggested?.kind==='duplicate' ? <button type="button" className="desk-button" onClick={()=>{
               selectCase(suggested.caseId);location.hash='saved';
             }}>{locale==='en' ? 'View saved inquiry' : '查看已存询单'}</button> : <button type="button" className={'desk-button'+(reviewed ? ' desk-primary' : '')} onClick={()=>{
@@ -461,7 +462,10 @@ export default function WorkbenchPreview() {
         </>}
       </main>
     </div>
-    {drawer && <Suspense fallback={<p role="status">正在打开资料…</p>}><KnowledgeDrawer key={drawer.ruleId ?? drawer.tab}
+    {overlayOpen && <div className="wb-overlay" aria-hidden="true" onClick={drawer ? ()=>setDrawer(null) : undefined} />}
+    {createFrom && record && <NewInquiryDialog locale={locale} intake={createFrom==='intake' ? resolvedIntake : null} create={create}
+      suggestion={createFrom==='intake' ? suggested : null} cases={record.cases} append={appendIntake} onClose={()=>setCreateFrom(null)} />}
+    {drawer && <Suspense fallback={<p role="status">{t("正在打开资料…")}</p>}><KnowledgeDrawer locale={locale} key={drawer.ruleId ?? drawer.tab}
       market={market} tab={drawer.tab} ruleId={drawer.ruleId} onClose={()=>setDrawer(null)} /></Suspense>}
   </div>;
 }

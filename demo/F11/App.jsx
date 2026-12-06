@@ -5,18 +5,25 @@ import {fieldValues} from '../F2/extract.js';
 import {extractForReview, modelRequest, selectModelDrafts} from '../F2/model-client.js';
 import {LiveEvidence, lookupZhihu, ZhihuSourceIcon} from '../F4/LiveEvidence.jsx';
 import {recommendedReading} from '../F4/evidence.js';
+import {rules} from '../F3/rules.js';
 import {grade} from '../F5/grade.js';
 import {draft, draftQuestions} from '../F6/draft.js';
 import {allowed, draftIssue} from '../F7/guard.js';
 import {inquiryLanguage} from '../F6/language.js';
 import {describeField, interfaceCopy, localTerm} from './locale.js';
 import {useReviewReveal} from './review-reveal.js';
+import AskCommunity from './AskCommunity.jsx';
 import {reviewExamples} from './review-examples.js';
 import {recommend} from '../F8/experts.js';
 import {buyerDomain, checkBusinessDomain, domainSignal, unreachableSignal} from '../F13/domain.js';
 import {feedbackReasons, readFeedback, recordFeedback, undoFeedback} from '../F14/feedback.js';
 import KanshanAssistant from '../zhihu/KanshanAssistant.jsx';
 import zhihuLogo from '../zhihu/zhihu-logo.png';
+
+function riskLabel(hit, locale) {
+  if (locale!=='zh') return hit.signal;
+  return rules.find(rule=>rule.id===hit.id)?.signalDescription ?? hit.reason ?? hit.signal;
+}
 
 function useAutosizeTextarea(ref, value) {
   useLayoutEffect(() => {
@@ -83,6 +90,11 @@ export function TradeGlobe() {
 const localeKey = 'kanshan.locale';
 const workspaceKey = 'kanshan.workspace.v1';
 const inboxChannelKey = 'kanshan.inbox.channel';
+
+export function saveLocale(locale) {
+  try { localStorage.setItem(localeKey,locale); } catch { /* The current tab can still change language. */ }
+  document.documentElement.lang = locale==='en' ? 'en' : 'zh-CN';
+}
 
 export function readLocale() {
   try { return localStorage.getItem(localeKey)==='en' ? 'en' : 'zh'; }
@@ -199,10 +211,10 @@ function OrderField({name, detail, locale, t, highlight, value, ready}) {
   </div>;
 }
 
-export default function App({workspace = workspaceKey, sample, archive, intakeAction, intakeChanged, prefillRequest, onLocaleChange, interfaceLocale, onRuleOpen, embedded = false, restoreLegacy = false} = {}) {
+export default function App({workspace = workspaceKey, sample, archive, intakeAction, intakeChanged, prefillRequest, interfaceLocale, onRuleOpen, embedded = false, restoreLegacy = false} = {}) {
   const [savedWorkspace] = useState(()=>readWorkspace(workspace,restoreLegacy));
-  const [locale, setLocale] = useState(readLocale);
-  useEffect(()=>{if (interfaceLocale) setLocale(interfaceLocale);},[interfaceLocale]);
+  const [standaloneLocale, setLocale] = useState(readLocale);
+  const locale = interfaceLocale ?? standaloneLocale;
   const t = interfaceCopy(locale);
   const [inquiry, setInquiry] = useState(savedWorkspace.inquiry ?? '');
   const [mailSource, setMailSource] = useState(savedWorkspace.mailSource ?? null);
@@ -255,11 +267,25 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
   },[]);
 
   useEffect(() => {
-    try { localStorage.setItem(localeKey,locale); } catch { /* The current tab can still change language. */ }
-    onLocaleChange?.(locale);
-    document.documentElement.lang = locale==='en' ? 'en' : 'zh-CN';
-    if (!embedded) document.title = t.brand+' · '+t.title;
-  }, [locale, t.title, t.brand, onLocaleChange]);
+    if (embedded) return;
+    saveLocale(locale);
+    document.title = t.brand+' · '+t.title;
+  }, [embedded, locale, t.title, t.brand]);
+
+  useEffect(()=>{
+    // Keep the current work in this tab. A refresh never replays a model request or an external write.
+    const completed = review?.details ? {...review, modelInput:undefined, draftPending:false,
+      modelDraftHits:undefined, modelDrafts:review.modelDraftHits===review.hits ? review.modelDrafts : undefined,
+      zhihuSearches:Object.fromEntries(Object.entries(review.zhihuSearches ?? {}).filter(([,result])=>result.status!=='loading'))} : null;
+    try {
+      sessionStorage.setItem(inboxChannelKey,activeChannel);
+      sessionStorage.setItem(workspace,JSON.stringify({inquiry,mailSource,intakeSource,activeChannel,
+        archiveTarget:archivedMessage && {caseId:archivedMessage.caseId,messageId:archivedMessage.messageId,
+          latest:archivedMessage.latest,omitted:archivedMessage.omitted},
+        review:completed,lang,version,draftEdits,draftBuffer,receipts}));
+    } catch { /* The current tab remains usable when storage is blocked or full. */ }
+  },[workspace,inquiry,mailSource,intakeSource,activeChannel,review,lang,version,draftEdits,draftBuffer,receipts,
+    archivedMessage?.caseId,archivedMessage?.messageId,archivedMessage?.latest,archivedMessage?.omitted]);
 
   useEffect(()=>{
     // Keep the current work in this tab. A refresh never replays a model request or an external write.
@@ -409,7 +435,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
   const readyRisk = analysis && analysis.domainStatus!=='checking';
   const {step, visible:[shownFields,[shownLevel,shownHeadline,shownQuote,shownAdvice,...shownSignals],[shownDraft]]} = useReviewReveal(analysis?.id, [
     [...fields.map(([name,detail])=>fieldDisplayValue(name,detail,locale,t)), ...buyerFields.map(([,value])=>value)],
-    readyRisk ? [t[analysis.level+'Eyebrow'], riskHeadline, riskQuote || '', nextAdvice, ...analysis.hits.map(hit=>hit.signal)] : null,
+    readyRisk ? [t[analysis.level+'Eyebrow'], riskHeadline, riskQuote || '', nextAdvice, ...analysis.hits.map(hit=>riskLabel(hit,locale))] : null,
     analysis && !analysis.draftPending ? [draftText ?? t.blocked] : null,
   ], Boolean(readyRisk && analysis.id===savedWorkspace.review?.id));
   const fieldsReady = step>0;
@@ -606,12 +632,12 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                 draft={draftReady ? draftText : null} editingDraft={editingDraft && Boolean(analysis)} locale={locale} />
             </div>
             <div className="desk-sidebar-footer">
-              <label className="desk-interface-language" hidden={embedded}>
+              {!embedded && <label className="desk-interface-language">
                 <span className="sr-only">{t.language}</span>
                 <select value={locale} onChange={event=>setLocale(event.target.value)} className="desk-button desk-select">
                   <option value="zh" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option>
                 </select>
-              </label>
+              </label>}
               <a href={locale==='en' ? '/assets/mailbox-setup-en.html' : '/assets/mailbox-setup.html'} target="_blank" rel="noopener"
                 className="desk-text-button inline-flex min-h-11 items-center gap-1 text-xs font-medium underline underline-offset-2">
                 {t.mailSetupGuide} <span aria-hidden="true">↗</span>
@@ -749,6 +775,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                           <p>{entry.author} · {hit.id} · {t.readingUpdated} {entry.editedOn}</p>
                         </li>)}</ul>
                       </section>}
+                      {risksReady && <AskCommunity key={analysis.id} analysis={analysis} locale={locale} />}
                       {analysis.hits.map((hit,index) => shownSignals[index] && <details key={reviewId+':'+hit.id} className="desk-risk-hit" inert={!risksReady}>
                         <summary id={index===0 ? 'first-risk' : undefined}>
                           <strong>{shownSignals[index]}</strong>
@@ -756,6 +783,7 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                         </summary>
                         {onRuleOpen && <button type="button" className="desk-button mt-2" onClick={()=>onRuleOpen(hit.id)}>
                           {locale==='en' ? 'View matched rule' : '查看命中规则'}</button>}
+                        {locale==='zh' && hit.signal && <p className="mt-1 text-xs text-neutral-600">{t.originalEvidence}: {hit.signal}</p>}
                         {hit.context && <p className="mt-1 text-xs text-neutral-600">{t.context}: {hit.context}</p>}
                         {hit.businessReview==='pending' && <p className="mt-1 text-xs text-amber-800">{t.pending}</p>}
                         {hit.version && <p className="mt-1 text-xs text-neutral-600">
@@ -871,8 +899,9 @@ export default function App({workspace = workspaceKey, sample, archive, intakeAc
                         <summary className="cursor-pointer">{t.questionSources} ({shownQuestions.length})</summary>
                         <ul className="mt-2 space-y-2">
                           {shownQuestions.map(question=><li key={question.text}>
-                            <strong>{question.hit ? question.hit.signal : localTerm(question.field,locale)}</strong><br />
-                            <span lang={lang}>{question.text}</span>
+                            <strong>{question.hit ? riskLabel(question.hit,locale) : localTerm(question.field,locale)}</strong><br />
+                            {question.hit && locale==='zh' && <><span>{t.originalEvidence}：{question.hit.signal}</span><br /></>}
+                            <span>{locale==='zh' ? '草稿中的追问：' : 'Question in draft: '}</span><span lang={lang}>{question.text}</span>
                           </li>)}
                         </ul>
                       </details>}
